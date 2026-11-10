@@ -18,6 +18,14 @@ second were read on the HY300PRO-G-EU with the HY300's stock remote; they are th
 `customer_ir_ff00.kl`. The device tree names the map for every board; the table of the keys is in
 [h713-keys](../tools/h713-keys.md#ir).
 
+The HY300 Pro X1BQ's remote (kernel `0352`) is a third variant: NEC address `0x00` again, the same mouse
+(`0x82`) and focus keys (`0x98`, `0x93`), and 13 further commands (power `a8`, star `88` = `KEY_ESC`, up `95`, down `9a`,
+left `9b`, right `99`, OK `9e`, back `a4`, three lines `91`, home `97`, vol- `9c`, mute `d6`, vol+ `8c`), read from
+raw pulses; the unit's own key layout (`/oem/keylayout/customer_ir_ff00.kl` in its eMMC dump) names the double arrow `0x98`
+`PRJ_MIRACAST` and the screen symbol `0x93` `PRJ_AIRPLAY` (the HY300's table calls the same codes the focus keys), the star `0x88`
+`PRJ_CUSTOMER1`, and has two factory-test codes, `0x47` and `0x09`, that are not mapped. The unit's focus is manual, so a configuration may give those two keys other functions. Its receiver loses a mark in about one frame in eight: a first frame that is rejected
+loses the press, and one lost repeat frame ends a held key.
+
 **The vendor's ARISC firmware switches the pin off.** It writes `0x222222ff` to `PL_CFG1` when it
 starts and takes PL9 away from the receiver. Stock starts it before the kernel muxes the pin; here the
 arisc module starts it after the receiver has probed, and no key arrived under it. Since `0328` the
