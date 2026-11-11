@@ -31,3 +31,6 @@ wireplumber                  # the session manager pipewire needs; overlay-media
 # is dead - `aplay` gets "Host is down", and with it every device sound and Kodi. Add it only if a client ever needs
 # `alsasink device=pipewire`.
 vainfo                       # lists the profiles/entrypoints the VA-API driver advertises: first look when a player stays in software
+libspa-0.2-bluetooth         # PipeWire's BlueZ plugin: Bluetooth audio (A2DP) through PipeWire. Only used when PipeWire runs (it is masked by default,
+                             # see above); overlay-media/etc/wireplumber/wireplumber.conf.d/51-h713-bluetooth.conf makes it work without a login seat
+                             # and keeps it to SBC. 2 packages, 373 KB (with libldacbt-abr2)

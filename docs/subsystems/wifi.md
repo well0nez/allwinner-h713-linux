@@ -57,6 +57,15 @@ The same chip, the same module family, one more UART. What ships:
   1500000 Bd, hardware flow control), bluez on top. `/etc/bluetooth/main.conf` narrows the LE scan window
   (96/16) so a scanning controller does not starve the Wi-Fi radio it shares the antenna with: measured on
   the HY310 with the remote connected, 97 of 97 1400-byte pings and 8 MiB in 3.5 s over Wi-Fi.
+- **Audio in (a phone or laptop plays through the projector).** Needs PipeWire and WirePlumber running and `libspa-0.2-bluetooth` (profile
+  media). Two WirePlumber settings (`overlay-media/etc/wireplumber/wireplumber.conf.d/51-h713-bluetooth.conf`) make it work: the BlueZ
+  monitor starts only for an *active* logind seat and Kodi runs as a service, so without `monitor.bluez.seat-monitoring = disabled` bluez
+  lists no Audio Sink and the phone does not offer the projector as a speaker; and the codecs are limited to SBC, because aptX HD
+  (576 kbit/s) came out choppy next to the Wi-Fi radio and plain SBC (about 330 kbit/s) is smooth. PipeWire is masked by default, so none
+  of this is on until it is started.
+- **Radio sharing.** A Bluetooth scan makes the Wi-Fi latency about four times worse while it runs (average ping 8 to 37 ms, no loss, on a
+  2.4 GHz channel). `h713-remote-pair` scans for ever while no stock remote is bonded, so a unit without a Bluetooth remote should not
+  run it.
 - **The stock remote.** BLE HID (`1d5a:c081`). `h713-remote-pair` pairs it: hold Left + Right until the
   LED blinks, the unit `h713-remote-pair.service` scans and bonds. After that it reconnects on any key
   press, also after a reboot. It remembers one box only, and Left + Right drops its key: paired with another
