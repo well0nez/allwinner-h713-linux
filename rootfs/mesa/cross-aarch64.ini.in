@@ -10,8 +10,9 @@ strip = 'llvm-strip'
 pkg-config = 'pkg-config'
 
 [built-in options]
-c_link_args = ['-fuse-ld=lld']
-cpp_link_args = ['-fuse-ld=lld']
+# erratum 843419 of the A53 r0p0..r0p4 (this SoC's cores): the linker routes the risky ADRP sequences through veneers
+c_link_args = ['-fuse-ld=lld', '-Wl,--fix-cortex-a53-843419']
+cpp_link_args = ['-fuse-ld=lld', '-Wl,--fix-cortex-a53-843419']
 
 [properties]
 sys_root = '@SYSROOT@'

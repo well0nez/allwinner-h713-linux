@@ -42,6 +42,9 @@ DATADIR   ?= $(PREFIX)/share/h713-tv
 SYSROOT   ?= /srv/h713-rootfs
 TARGET    ?= aarch64-linux-gnu
 CROSS_CC  ?= clang
+# The A53 r0p0..r0p4 (this SoC's cores) have erratum 843419: an ADRP in the last bytes of a 4 KB page followed by a load or store can use a
+# wrong address. The kernel works around it for itself; lld routes such sequences through veneers. Empty for a build without the fix.
+CROSS_LD ?= -Wl,--fix-cortex-a53-843419
 
 # main.c is the program; color.c is the display firmware's white balance and colour management (interface: color.h);
 # gamma.c is its gamma curve and colour temperature (interface: gamma.h)
@@ -67,7 +70,7 @@ cross: h713-tv.$(TARGET)
 REPRO_CFLAGS = -ffile-prefix-map=$(abspath .)=. -ffile-prefix-map=$(abspath $(SYSROOT))=/sysroot
 
 h713-tv.$(TARGET): main.c color.c gamma.$(TARGET).o color.h gamma.h
-	$(CROSS_CC) --target=$(TARGET) --sysroot=$(SYSROOT) -fuse-ld=lld \
+	$(CROSS_CC) --target=$(TARGET) --sysroot=$(SYSROOT) -fuse-ld=lld $(CROSS_LD) \
 	    $(CFLAGS) $(REPRO_CFLAGS) $(LDFLAGS) -isystem $(SYSROOT)/usr/include/libdrm \
 	    -L$(SYSROOT)/usr/lib/$(TARGET) -o $@ main.c color.c gamma.$(TARGET).o -ldrm -lasound -lm
 
