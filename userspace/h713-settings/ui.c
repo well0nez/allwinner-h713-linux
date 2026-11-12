@@ -394,8 +394,8 @@ static void draw_area(const struct view *v, int i)
 	clear_box(80, y - area_pitch() / 2, 584, y + area_pitch() / 2, GROUND);
 	if (sel)
 		rrect(331, y, 235, 44, 44, PAGEPILL, 1.0f, BRIGHT, active ? 1.0f : 0.5f, active ? 3 : 2);
-	draw_icon(areas[i].icon, 156, y, 64, sel ? 1.0f : 0.42f);
-	text(214, y + 13, 34, sel ? 1.0f : 0.42f, areas[i].name, 0);
+	draw_icon(areas[i].icon, 156, y, 64, sel ? 1.0f : osd_dim);	/* not selected: as dim as the launcher draws its other entries (osd.conf dim) */
+	text(214, y + 13, 34, sel ? 1.0f : osd_dim, areas[i].name, 0);
 }
 
 /* --- the rows ------------------------------------------------------------------------------------------------ */
@@ -497,13 +497,13 @@ static void draw_option(const struct view *v, const struct row *r, int k)
 		rrect(1260, y, 560, phh, phh, PAGEPILL, 1.0f, BRIGHT, 1.0f, 3);
 	if (k == r->val)
 		stroke(734, y, 734, y, 16, BRIGHT, k == v->choice ? 1.0f : 0.5f);
-	text(776, y + 12, 32, k == v->choice ? 1.0f : 0.42f, r->opt[k], 0);
+	text(776, y + 12, 32, k == v->choice ? 1.0f : osd_dim, r->opt[k], 0);
 }
 
 static void draw_row(const struct view *v, struct row *r, int k)
 {
 	bool sel = v->f != F_AREAS && k == v->row;
-	float a = sel ? 1.0f : 0.42f;
+	float a = sel ? 1.0f : osd_dim;		/* as dim as the launcher's other entries (osd.conf dim); the lit pill marks the selected row */
 	double y = row_y(k);
 
 	clear_box(690, y - phh - 2, 1830, y + phh + 2, GROUND);
@@ -571,7 +571,7 @@ static void draw_note(const struct view *v, const struct row *sel)
 			text(752, 952, 26, 0.7f, n, 0);
 		}
 	}
-	text(752, 1000, 26, 0.42f, foot[v->f < F_CORNERS ? v->f : 0], 0);
+	text(752, 1000, 26, osd_dim, foot[v->f < F_CORNERS ? v->f : 0], 0);
 }
 
 /* --- over the picture: one pill at the foot --------------------------------------------------------------------- */

@@ -236,6 +236,19 @@ board_under_page() {
 	printf '%s' "$got"
 }
 
+# OSD_DIM of boards/$H713_BOARD (variant.env over board.env): a number 0.3..0.94 -- the opacity h713-osd's launcher page and the settings
+# page draw what is not selected with (osd.conf `dim`; the default 0.42 is the mock-up's, calm on a monitor in a dark room). Unset: the file
+# keeps the default. Anything else stops the build.
+board_osd_dim() {
+	local env="$PROJECT_ROOT/boards/$H713_BOARD/board.env" got
+	got=$( set +u; . "$env" >/dev/null 2>&1 || exit 1
+		[[ -z "$H713_VARIANT" ]] || . "${env%/board.env}/variants/$H713_VARIANT/variant.env" >/dev/null 2>&1 || exit 1
+		printf '%s' "${OSD_DIM:-}" ) || { warn "boards/$H713_BOARD: board.env not sourceable"; return 1; }
+	[[ -z "$got" ]] || { [[ "$got" =~ ^[0-9]*\.?[0-9]+$ ]] && awk -v v="$got" 'BEGIN { exit !(v >= 0.3 && v <= 0.94) }'; } || \
+		{ warn "boards/$H713_BOARD: OSD_DIM '$got' is not a number from 0.3 to 0.94"; return 1; }
+	printf '%s' "$got"
+}
+
 # FOCUS_HOMING and FOCUS_STEPS of boards/$H713_BOARD (variant.env over board.env), as "HOMING STEPS" with "-" for unset:
 # FOCUS_HOMING=0 keeps the focus motor's reference run at probe off (/etc/modprobe.d/h713-focus.conf, hy310_focus_motor
 # homing=0), FOCUS_STEPS=N (1..100) is h713-keys' focus_steps, the travel of one press of a focus key. Unset: the driver
@@ -384,6 +397,7 @@ check_sources() {
 	if [[ -n "$H713_BOARD" ]] && ! board_volume_curve >/dev/null; then errors=1; fi
 	if [[ -n "$H713_BOARD" ]] && ! board_volume_offset >/dev/null; then errors=1; fi
 	if [[ -n "$H713_BOARD" ]] && ! board_focus >/dev/null; then errors=1; fi
+	if [[ -n "$H713_BOARD" ]] && ! board_osd_dim >/dev/null; then errors=1; fi
 	if [[ -x "$H713_KS_SRC/h713-keystone" ]] && ! keystone_conf >/dev/null; then errors=1; fi
 	if [[ -n "$H713_CRUST_BIN" ]]; then
 		[[ -f "$H713_CRUST_BIN" && -n "$H713_BOARD" ]] || \
@@ -844,6 +858,17 @@ install -m 0755 "$H713_OSD_BIN" "$TREE/usr/local/sbin/h713-osd"
 install -m 0644 "$H713_OSD_SRC/h713-osd.service" "$TREE/etc/systemd/system/h713-osd.service"
 ln -sfn ../h713-osd.service "$TREE/etc/systemd/system/multi-user.target.wants/h713-osd.service"
 [[ -f "$TREE/etc/h713/osd.conf" ]] || install -m 0644 "$H713_OSD_SRC/osd.conf" "$TREE/etc/h713/osd.conf"
+if [[ -n "$H713_BOARD" ]]; then
+	_dim=$(board_osd_dim) || die "boards/$H713_BOARD: OSD_DIM not usable (see above)"
+	if [[ -n "$_dim" ]]; then
+		if grep -q '^dim *=' "$TREE/etc/h713/osd.conf"; then
+			sed -i "s/^dim *=.*/dim = $_dim/" "$TREE/etc/h713/osd.conf"
+		else
+			printf 'dim = %s\n' "$_dim" >> "$TREE/etc/h713/osd.conf"
+		fi
+		info "osd.conf: dim = $_dim (board $H713_BOARD)"
+	fi
+fi
 install -D -m 0644 "$H713_OSD_SRC/README.md" "$TREE/usr/local/share/doc/h713-osd/README.md"
 info "/usr/local/sbin/h713-keys and h713-osd, both units enabled, /etc/h713/keys.conf and osd.conf"
 install -m 0755 "$H713_SETTINGS_BIN" "$TREE/usr/local/bin/h713-settings"

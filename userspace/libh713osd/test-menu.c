@@ -171,6 +171,28 @@ static void run(int w, int h)
 	tiles(&a, box, n, "three rows");
 	CHECK(box[3][1] <= (int)(844 * u) && box[3][1] + box[3][3] >= (int)(948 * u), "Standby's band holds its pill: %d+%d", box[3][1], box[3][3]);
 	CHECK(box[5][3] > (int)(300 * u), "the gap between Kodi and Standby is its own band: %d rows", box[5][3]);
+
+	/* osd.conf dim: the rows that are not chosen, their icons, the header and the hints are drawn at the given opacity. The ink (the
+	 * light above the ground) grows with it; the ground does not change (the sum over the whole page would mostly count the ground) */
+	{
+		float keep = osd_dim;
+		size_t lo = 0, hi = 0;
+		const unsigned g0 = (OSD_PAGE_GROUND >> 8) & 0xff;
+
+		l = mk(0, 6);
+		osd_dim = 0.42f;
+		full(&a, &l);
+		osd_dim = 0.80f;
+		full(&b, &l);
+		for (size_t i = 0; i < (size_t)w * h; i++) {
+			unsigned ga = (a.px[i] >> 8) & 0xff, gb = (b.px[i] >> 8) & 0xff;
+
+			lo += ga > g0 ? ga - g0 : 0;
+			hi += gb > g0 ? gb - g0 : 0;
+		}
+		CHECK(hi > lo + lo / 5, "dim 0.80 puts at least 20 %% more ink on the page than 0.42 (%zu against %zu)", hi, lo);
+		osd_dim = keep;
+	}
 	free(a.px);
 	free(b.px);
 }

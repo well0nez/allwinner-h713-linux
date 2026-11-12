@@ -44,7 +44,7 @@ that the page maps and draws into, and `page show X Y W H` names the rows that a
 before it answers. The connection is the page's life: it ends, and the page is gone. The text is libh713osd's `osd_text`; the face
 (Quicksand Medium, the `desktop` profile's `fonts-quicksand`) must be there - a page without words is not opened. The page is opened **before** it takes the
 remote: when h713-osd cannot show it (no signal, not running) it does not open - nobody is deaf to a page nobody sees.
-A row that changed is drawn alone and only its rectangle is shown.
+A row that changed is drawn alone and only its rectangle is shown. What is not selected (areas, rows, options) is drawn at the opacity of `osd.conf` `dim`, the launcher's setting (default 0.42; a board sets it with `OSD_DIM`), so the two pages agree.
 
 **The remote.** The launcher starts its entries detached and lets go of the remote's devices, so the page opens them
 itself - the Bluetooth remote (`1d5a:c081`) and the IR receiver (`sunxi-ir`), as h713-keys finds them - and holds them

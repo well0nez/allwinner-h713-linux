@@ -2556,6 +2556,25 @@ class Wall(StackBase):
         self.assertEqual(bad, [])
 
 
+class Dim(Base):
+    def dim_of(self, conf):
+        """the opacity the page draws what is not selected with, after it has read osd.conf (the launcher's `dim`)"""
+        b = self.box()
+        if conf is not None:
+            b.write("osd.conf", conf)
+        b.start()
+        b.keys("dim")
+        got = b.proc.stdout.readline().strip()
+        b.finish()
+        return got
+
+    def test_what_is_not_selected_is_as_dim_as_the_launchers_other_entries(self):
+        self.assertEqual(self.dim_of(None), "dim 0.42")                       # no osd.conf: the mock-up's value, as the launcher
+        self.assertEqual(self.dim_of("# osd\ndim = 0.8\n"), "dim 0.80")       # a board's own
+        self.assertEqual(self.dim_of("dim = 0.99\n"), "dim 0.42")             # outside h713-osd's 0.3..0.94: ignored, as there
+        self.assertEqual(self.dim_of("dim = soft\n"), "dim 0.42")
+
+
 class Render(Base):
     def read_pam(self, path):
         with open(path, "rb") as f:
