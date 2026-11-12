@@ -269,6 +269,10 @@ static void handle(int k)
 		}
 		return;
 	}
+	if (k == KE_LAUNCHER) {
+		quit = 1;			/* the key that opens the launcher closes the page into it: exit 0 like Back at the top */
+		return;
+	}
 	if (k >= KE_VOL_UP) {
 		if (rows_hotkey(k))
 			dirty |= D_RIGHT;

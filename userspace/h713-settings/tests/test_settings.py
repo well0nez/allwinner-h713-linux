@@ -1679,6 +1679,42 @@ class Device(Base):
         self.assertEqual(b.proc.wait(timeout=5), 0)
         self.assertTrue(wait_for(lambda: b.osd.closed))                                 # the connection ends: the page is gone
 
+    def test_the_launcher_key_closes_the_page_into_the_launcher(self):
+        """launcher_keys of keys.conf: a source key (KEY_RECORD) opens the launcher with the page closed, and with it open
+        h713-keys cannot see it (the page holds the remote), so the page ends like Back at the top: exit 0, h713-keys opens the launcher"""
+        RECORD = 167
+        b = self.box()
+        b.write("keys.conf", "launcher_keys = KEY_RECORD\n")
+        b.start_device("Sound")
+        wait_for(lambda: len(b.osd.log) > 1)
+        b.press(RECORD)
+        self.assertEqual(b.proc.wait(timeout=5), 0)
+        self.assertTrue(wait_for(lambda: b.osd.closed))
+        self.assertIn("page handover", b.osd.log)
+        b = self.box()
+        b.write("keys.conf", "launcher_keys = KEY_RECORD\n")
+        b.start_device("Sound")
+        wait_for(lambda: len(b.osd.log) > 1)
+        b.press(OK, RECORD)                                            # also from inside a row
+        self.assertEqual(b.proc.wait(timeout=5), 0)
+        b = self.box()
+        b.start_device("Sound")                                        # not in launcher_keys (no keys.conf line): no key of the page
+        wait_for(lambda: len(b.osd.log) > 1)
+        b.press(RECORD)
+        self.assertIsNone(b.proc.poll())
+        b.press(BACK)
+        self.assertEqual(b.proc.wait(timeout=5), 0)
+
+    def test_every_launcher_key_name_h713_keys_accepts_closes_the_page(self):
+        """the page and h713-keys read one list of names: a name only one of them knew would open the launcher but not close the page"""
+        for name, code in (("KEY_F6", 64), ("KEY_SEARCH", 217), ("KEY_VOICECOMMAND", 582)):
+            b = self.box()
+            b.write("keys.conf", "launcher_keys = %s\n" % name)
+            b.start_device("Sound")
+            wait_for(lambda: len(b.osd.log) > 1)
+            b.press(code)
+            self.assertEqual(b.proc.wait(timeout=5), 0, name)
+
     def test_back_hands_the_wall_over_home_does_not(self):
         """Back at the top brings the launcher back: the page says "page handover" before its connection ends, so that h713-osd keeps
         it on the wall until the launcher is drawn (no HDMI picture between the two, P2c); Home leaves the wall to the mode at once"""

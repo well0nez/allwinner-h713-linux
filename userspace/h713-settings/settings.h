@@ -54,6 +54,7 @@ struct area {
 
 enum key {
 	KE_NONE = 0, KE_UP, KE_DOWN, KE_LEFT, KE_RIGHT, KE_OK, KE_BACK, KE_QUIT, KE_CMD,
+	KE_LAUNCHER,		/* a key of launcher_keys other than Home (the input switch): back to the launcher */
 	KE_HOME, KE_POWER, KE_VOL_UP, KE_VOL_DOWN, KE_MUTE, KE_FOCUS_UP, KE_FOCUS_DOWN,
 };
 

@@ -43,7 +43,7 @@ grab let go, and nothing is started blind.
 **Nothing happens twice.** While the launcher is open h713-keys holds the remote's two devices with `EVIOCGRAB`, so Kodi (which
 reads them through cage and libinput) gets no key at all; closed, it lets go and everything is as it was. The press of Home
 that opens it still reaches Kodi first, so the Kodi keymap maps `homepage` and `browser_home` to nothing
-(`rootfs/overlay-desktop/.../keymaps/h713-power.xml`; Kodi names the key `browser_home`). **The grab waits for the release of
+(`rootfs/overlay-desktop/.../keymaps/h713-home.xml`; Kodi names the key `browser_home`; a remote that gives the launcher to another key with `launcher_keys` does not install that file). **The grab waits for the release of
 Home** (measured at the HY310, 15.10.2026, gate H2): grabbed with Home still down, the release never reached cage, cage held Home
 down, and Kodi - which repeats a key it never saw released - got a `browser_home` 30 times a second for as long as the launcher was
 open (harmless, mapped to noop, but not "no key"). The page is on the wall at the press; the keys are the launcher's from the release
@@ -208,6 +208,7 @@ crust was the default; with the vendor firmware as the default (`0327`) the re-a
 | `volume_step` | 5 | 1..20 of h713-tv's 0..100 |
 | `focus_steps` | 20 | 1..100 msteps; one mstep is about 16 ms of travel (`h713-autofocus`), the sharp range several hundred wide (`doku/94`) - 3 was too little to see (Marco, 11.10.2026). A board with a short travel sets its own in the image (`boards/<id>/board.env` `FOCUS_STEPS`): the L018 13, its whole travel is about 110 msteps and 20 was much too coarse (its owner, 25.10.2026) |
 | `input_keys` | (none) | kernel key names, separated by spaces |
+| `launcher_keys` | `KEY_HOMEPAGE` | kernel key names, separated by spaces; the keys that open and close the launcher. A remote with a Home key and a source key can leave `KEY_HOMEPAGE` to Kodi (its `browser_home` is its Home screen) and give the launcher to the source key, e.g. `KEY_RECORD`. `h713-settings` takes `KEY_HOMEPAGE` as its own Home (it closes everything); any other launcher key it knows by name (`KEY_RECORD`, `KEY_MENU`, `KEY_F3`, `KEY_F6`, `KEY_SEARCH`, `KEY_VOICECOMMAND`, `KEY_MICMUTE`: the names h713-keys accepts that the page gives no other meaning) closes the settings page into the launcher, as Back at the top does (the page holds the remote, so h713-keys cannot see the key); a name it does not know is a line on its stderr and the key does nothing there |
 | `on_start` | `launcher` | what the projector shows when it has started: `launcher`; `hdmi`; the id of an entry with a `unit` (`kodi`, `browser`, `desktop`: that mode, straight away); `last` (what ran when the box went off: the HDMI input, or the mode in `last-mode`; the launcher if nothing is kept). An unknown value is a warning and the default. See "The launcher at the start of the box" |
 
 A line it does not understand is a warning in the journal; the other lines still count. On a board without a
