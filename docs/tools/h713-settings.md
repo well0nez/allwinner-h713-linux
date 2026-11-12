@@ -115,7 +115,8 @@ A held Left/Right arrives as a burst and goes out as **one** command. Every valu
 **The Colour area is left out (since 20.10.2026).** The display firmware's colour manager - hue and saturation of the primaries - has no visible effect on the HY310 in any state, measured with the camera (the registers are written and read back, the picture does not change). Under the vendor's system (HY350) the value step of the same block has no effect either; hue and saturation could not be judged there, its camera sees no colour - whether they work under the vendor's system is open. The page shows eight areas; `H713_SETTINGS_COLOUR=1` brings the area back (the host tests use it), and `h713-tv ctl set cm_*` stays. White balance and colour temperature work.
 
 Rows of hardware the board does not have (`h713-features status`: camera, accelerometer, focus motor) are hidden, not
-greyed out. So are Gamma and Colour temperature where `ctl get gamma` says `is not available` (a board whose curves h713-tv could not read; the two go
+greyed out. The Focus area itself is left out of the list on a board without the focus motor (all three of its rows need it; a board with a hand-turned
+focus wheel has none), so there is no empty entry; if `h713-features` cannot be run at the start, the area stays and its rows are hidden as before. So are Gamma and Colour temperature where `ctl get gamma` says `is not available` (a board whose curves h713-tv could not read; the two go
 together), and the White balance and Colour rows where `ctl wb` says `[not available: ...]` (another display firmware, or no
 `/dev/mem`): the area then shows one line, "Not available". There were nine areas from 18.10.2026 and eight since 20.10.2026 (Colour left out); the left column keeps the pitch
 of the rows (94 design pixels) and the key hint at the foot stands under the note, so that the last area's pill stays clear of it.
