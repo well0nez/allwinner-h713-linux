@@ -599,7 +599,7 @@ class VariantSchema(unittest.TestCase):
 
     def test_the_board_and_both_variants_are_clean(self):
         self.assertEqual(self._problems(), [])
-        self.assertEqual(sorted(self.board["variants"]), ["projector05061226", "projector09220931"])
+        self.assertEqual(sorted(self.board["variants"]), ["projector05061226", "projector07251705", "projector09220931"])
         self.assertEqual(get(GEU_ID)["variant"], "projector05061226")
         self.assertEqual(get(GEU_ID)["board_dt"], get(PLUS_ID)["board_dt"])
 
