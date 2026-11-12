@@ -324,10 +324,33 @@ esac
 }
 
 
+# h713-bt as the settings page uses it, over state files in $LOG: bt-powered, bt-seen and bt-paired ("MAC<TAB>name" per line), bt-connected
+BT_TOOL = """echo "$@" >> "$LOG/bt.log"
+S="$LOG"
+case "$1" in
+status) if [ -n "$BT_NONE" ]; then echo "controller no"; echo "powered no"; else echo "controller yes"; [ -f "$S/bt-powered" ] && echo "powered yes" || echo "powered no"; fi ;;
+power) if [ "$2" = on ]; then touch "$S/bt-powered"; else rm -f "$S/bt-powered"; fi ;;
+snapshot) sleep "${SNAPTIME:-0}"; [ ! -f "$S/bt-slow" ] || sleep 6; "$0" status; [ -n "$BT_NONE" ] || echo "name x1bq"; if [ -z "$BT_NONE" ] && [ -f "$S/bt-powered" ]; then echo found; "$0" found; echo paired; "$0" paired; fi; true ;;
+scan) sleep "${JOBTIME:-0.3}"; exit "${JOBEXIT:-0}" ;;
+found) [ -f "$S/bt-seen" ] && awk -F'\\t' -v p="$(cut -f1 "$S/bt-paired" 2>/dev/null | tr '\\n' ' ')" 'index(p, $1) == 0 { print $1 "\\t0\\t" $2 }' "$S/bt-seen" ;;
+paired) [ -f "$S/bt-paired" ] && while IFS="$(printf '\\t')" read -r m n; do c=0; grep -qx "$m" "$S/bt-connected" 2>/dev/null && c=1; printf '%s\\t%s\\t%s\\n' "$m" "$c" "$n"; done < "$S/bt-paired" ;;
+pair) sleep "${JOBTIME:-0.3}"; [ -z "$BT_FAIL" ] || exit 1; grep -F "$2" "$S/bt-seen" >> "$S/bt-paired"; [ -z "$BT_NOPROFILE" ] || exit 3; echo "$2" >> "$S/bt-connected" ;;
+connect) sleep 0.2; echo "$2" >> "$S/bt-connected" ;;
+disconnect) sleep 0.2; grep -vx "$2" "$S/bt-connected" > "$S/bt-connected.new"; mv "$S/bt-connected.new" "$S/bt-connected" ;;
+forget) sleep 0.2; grep -vF "$2" "$S/bt-paired" > "$S/bt-paired.new"; mv "$S/bt-paired.new" "$S/bt-paired" ;;
+esac
+"""
+
+
+def bt_settled(b):
+    """the Bluetooth area reads the controller and the lists beside the page: wait until it has shown them"""
+    assert wait_for(lambda: "Loading..." not in b.dump(), 10)
+
+
 class Box:
     """The tools, the files and the program, in one temporary directory."""
 
-    def __init__(self, features="all", standby="offered in the countdown", wifi_mode="sta", extra_env=None, launcher=True, lamp=None):
+    def __init__(self, features="all", standby="offered in the countdown", wifi_mode="sta", extra_env=None, launcher=True, lamp=None, bt=None):
         self.dir = tempfile.mkdtemp(prefix="h713-settings-")
         self.etc = os.path.join(self.dir, "etc")
         self.bin = os.path.join(self.dir, "bin")
@@ -341,6 +364,14 @@ class Box:
             with open(path, "w") as f:
                 f.write("#!/bin/sh\n" + body)
             os.chmod(path, 0o755)
+        if bt is not None:                                         # h713-bt is in the image; bt = the state files {name: text}
+            path = os.path.join(self.bin, "h713-bt")
+            with open(path, "w") as f:
+                f.write("#!/bin/sh\n" + BT_TOOL)
+            os.chmod(path, 0o755)
+            for name, text in bt.items():
+                with open(os.path.join(self.log, name), "w") as f:
+                    f.write(text)
         present = "present  /dev/x  (stand-in)"
         absent = "not present on this board"
         have = lambda on: present if features in ("all", on) else absent
@@ -1573,6 +1604,186 @@ class InputPowerWifi(Base):
                          ["set default standby", "set remote off"])
         self.assertIn("default = standby", b.read("power.conf"))
         self.assertIn("remote = off", b.read("power.conf"))
+        b.finish()
+
+    def test_bluetooth_area_only_where_h713_bt_is(self):
+        b = self.box().start("Bluetooth")                          # no h713-bt in this image: no area, the page opens on the first
+        self.assertIn("area Picture", b.dump())
+        b.finish()
+
+    def test_bluetooth_without_a_controller(self):
+        b = self.box(bt={}, extra_env={"BT_NONE": "1"}).start("Bluetooth")
+        bt_settled(b)
+        d = b.dump()
+        self.assertIn("area Bluetooth", d)
+        self.assertIn('Status info "No controller"', d)
+        self.assertIn("(hidden) Visible as", d)
+        self.assertIn("(hidden) Bluetooth switch", d)
+        self.assertIn("(hidden) Look for devices", d)
+        b.finish()
+
+    def test_bluetooth_off_then_on(self):
+        b = self.box(bt={}).start("Bluetooth")
+        bt_settled(b)
+        d = b.dump()
+        self.assertIn('Status info "Off"', d)
+        self.assertIn('Visible as info "x1bq"', d)                  # the name other devices see this one under, read only
+        self.assertIn("Bluetooth switch 0", d)
+        self.assertIn("(hidden) Look for devices", d)
+        b.keys("ok", "right")                                      # into the rows, the switch on
+        self.assertTrue(wait_for(lambda: 'Status info "On"' in b.dump(), 10))    # the controller switches beside the page, then it is read again
+        d = b.dump()
+        self.assertIn("Bluetooth switch 1", d)
+        self.assertNotIn("(hidden) Look for devices", d)
+        self.assertIn("power on", b.tool_log("bt"))
+        b.finish()
+
+    def test_bluetooth_is_read_beside_the_page(self):
+        # a slow bluetoothctl (a scan is running, bluetoothd is busy) must not stop the page: it says "Loading...", answers keys, then shows
+        b = self.box(bt={"bt-powered": "", "bt-paired": "AA:BB:CC:DD:EE:02\tGamepad\n", "bt-connected": ""}, extra_env={"SNAPTIME": "2"})
+        t0 = time.monotonic()
+        b.start("Bluetooth")
+        d = b.dump()
+        self.assertLess(time.monotonic() - t0, 1.5)                # the snapshot sleeps 2 s: nothing waited for it
+        self.assertIn('Status info "Loading..."', d)
+        self.assertIn("(hidden) Paired devices", d)
+        self.assertTrue(wait_for(lambda: 'Status info "On"' in b.dump(), 10))
+        self.assertIn("Paired devices choice [*Choose...|Gamepad]", b.dump())
+        b.finish()
+
+    def test_bluetooth_keeps_the_lists_when_the_next_reading_is_too_slow(self):
+        # a timeout of the snapshot must not wipe what the page showed: the status says "No answer", the paired devices stay
+        b = self.box(bt={"bt-powered": "", "bt-paired": "AA:BB:CC:DD:EE:02\tGamepad\n", "bt-connected": ""}, extra_env={"H713_SETTINGS_BT_WAIT": "1"}).start("Bluetooth")
+        bt_settled(b)
+        self.assertIn("Paired devices choice [*Choose...|Gamepad]", b.dump())
+        with open(os.path.join(b.log, "bt-slow"), "w"):
+            pass                                                   # from now on a reading takes 6 s, the page waits 1 s
+        b.keys("up", "down")                                       # to the area above and back: the Bluetooth area reads again
+        self.assertTrue(wait_for(lambda: 'Status info "No answer"' in b.dump(), 10))
+        self.assertIn("Paired devices choice [*Choose...|Gamepad]", b.dump())
+        b.finish()
+
+    def test_bluetooth_lists_found_and_paired_devices(self):
+        b = self.box(bt={"bt-powered": "", "bt-seen": "AA:BB:CC:DD:EE:01\tSoundbar\nAA:BB:CC:DD:EE:02\tGamepad\n",
+                         "bt-paired": "AA:BB:CC:DD:EE:02\tGamepad\n", "bt-connected": "AA:BB:CC:DD:EE:02\n"}).start("Bluetooth")
+        bt_settled(b)
+        d = b.dump()
+        self.assertIn("Pair a device choice [*Choose...|Soundbar]", d)  # the paired one is not "found"
+        self.assertIn("Paired devices choice [*Choose...|Gamepad (on)]", d)   # a connected one says so
+        self.assertIn("Forget a device choice [*Choose...|Gamepad (on)]", d)
+        b.finish()
+
+    def test_bluetooth_looks_for_devices_as_a_job(self):
+        b = self.box(bt={"bt-powered": "", "bt-seen": "", "bt-paired": ""}).start("Bluetooth")
+        bt_settled(b)
+        self.assertIn("(hidden) Pair a device", b.dump())              # nothing found yet
+        with open(os.path.join(b.log, "bt-seen"), "w") as f:
+            f.write("AA:BB:CC:DD:EE:01\tSoundbar\n")
+        b.keys("ok", "down", "down", "down", "ok")                              # into the rows, down to "Look for devices", start it
+        self.assertIn('Look for devices action "Looking..."', b.dump())
+        self.assertTrue(wait_for(lambda: 'Look for devices action "Done"' in b.dump()))
+        self.assertTrue(wait_for(lambda: "Pair a device choice [*Choose...|Soundbar]" in b.dump(), 10))  # the list was read again when the job ended
+        self.assertIn("scan 12", b.tool_log("bt"))
+        b.finish()
+
+    def test_bluetooth_pairs_the_chosen_device(self):
+        b = self.box(bt={"bt-powered": "", "bt-seen": "AA:BB:CC:DD:EE:01\tSoundbar\nAA:BB:CC:DD:EE:FF\tKeyboard\n", "bt-paired": "",
+                         "bt-connected": ""}).start("Bluetooth")
+        bt_settled(b)
+        b.keys("ok", "down", "down", "down", "down", "ok", "down", "down", "ok")   # rows: switch, status, look, pair: open it, past the placeholder and the first, choose
+        self.assertTrue(wait_for(lambda: "pair AA:BB:CC:DD:EE:FF" in b.tool_log("bt")))
+        self.assertTrue(wait_for(lambda: 'Status info "Paired"' in b.dump()))
+        self.assertTrue(wait_for(lambda: "Paired devices choice [*Choose...|Keyboard (on)]" in b.dump(), 10))   # the lists are read again beside the page
+        d = b.dump()
+        self.assertIn("Pair a device choice [*Choose...|Soundbar]", d)
+        b.finish()
+
+    def test_bluetooth_pairing_fails_and_says_so(self):
+        b = self.box(bt={"bt-powered": "", "bt-seen": "AA:BB:CC:DD:EE:01\tSoundbar\n", "bt-paired": "", "bt-connected": ""},
+                     extra_env={"BT_FAIL": "1"}).start("Bluetooth")
+        bt_settled(b)
+        b.keys("ok", "down", "down", "down", "down", "ok", "down", "ok")
+        self.assertTrue(wait_for(lambda: 'Status info "Pairing failed"' in b.dump()))
+        self.assertTrue(wait_for(lambda: "Pair a device choice [*Choose...|Soundbar]" in b.dump(), 10))    # still found, not paired (read again beside the page)
+        b.finish()
+
+    def test_bluetooth_paired_but_not_connected_is_not_a_failure(self):
+        b = self.box(bt={"bt-powered": "", "bt-seen": "AA:BB:CC:DD:EE:01\tPhone\n", "bt-paired": "", "bt-connected": ""},
+                     extra_env={"BT_NOPROFILE": "1"}).start("Bluetooth")
+        bt_settled(b)
+        b.keys("ok", "down", "down", "down", "down", "ok", "down", "ok")
+        self.assertTrue(wait_for(lambda: 'Status info "Paired, not connected"' in b.dump()))
+        self.assertTrue(wait_for(lambda: "Paired devices choice [*Choose...|Phone]" in b.dump(), 10))   # paired, listed, not connected (no "(on)")
+        d = b.dump()
+        self.assertIn("(hidden) Pair a device", d)                            # and no longer "found"
+        b.finish()
+
+    def test_bluetooth_two_devices_connected_at_once(self):
+        b = self.box(bt={"bt-powered": "", "bt-seen": "", "bt-connected": "AA:BB:CC:DD:EE:01\nAA:BB:CC:DD:EE:02\n",
+                         "bt-paired": "AA:BB:CC:DD:EE:01\tGamepad\nAA:BB:CC:DD:EE:02\tKeyboard\n"}).start("Bluetooth")
+        bt_settled(b)
+        self.assertIn("Paired devices choice [*Choose...|Gamepad (on)|Keyboard (on)]", b.dump())   # both are on, each says so
+        b.keys("ok", "down", "down", "down", "down", "ok", "down", "ok")                                    # rows: ... paired: take the gamepad
+        self.assertTrue(wait_for(lambda: "disconnect AA:BB:CC:DD:EE:01" in b.tool_log("bt")))
+        self.assertTrue(wait_for(lambda: "Paired devices choice [*Choose...|Gamepad|Keyboard (on)]" in b.dump()))   # the keyboard stays connected
+        self.assertNotIn("disconnect AA:BB:CC:DD:EE:02", b.tool_log("bt"))
+        b.finish()
+
+    def test_bluetooth_names_are_cut_between_characters(self):
+        long = "a" * 15 + "\u00e9" + "bbbbbbb"                      # the two bytes of the e-acute straddle the 16-byte limit of a connected one
+        b = self.box(bt={"bt-powered": "", "bt-seen": "", "bt-paired": "AA:BB:CC:DD:EE:02\t%s\n" % long,
+                         "bt-connected": "AA:BB:CC:DD:EE:02\n"}).start("Bluetooth")
+        bt_settled(b)
+        d = b.dump()
+        self.assertIn("Paired devices choice [*Choose...|%s (on)]" % ("a" * 15), d)
+        self.assertNotIn("\ufffd", d)
+        b.finish()
+
+    def test_bluetooth_lists_do_not_change_under_an_open_list(self):
+        # a reading that ends while the user has a list open must not give the list other options: OK would then act on another device
+        b = self.box(bt={"bt-powered": "", "bt-seen": "", "bt-paired": "AA:BB:CC:DD:EE:02\tGamepad\n", "bt-connected": ""}).start("Bluetooth")
+        bt_settled(b)
+        with open(os.path.join(b.log, "bt-slow"), "w"):
+            pass                                                   # the next reading takes 6 s
+        b.keys("up", "down")                                       # out of the area and back in: it reads again
+        b.keys("ok", "down", "down", "down", "down", "ok")         # into the rows, to Paired devices, the list open
+        with open(os.path.join(b.log, "bt-paired"), "w") as f:     # meanwhile the paired devices change
+            f.write("AA:BB:CC:DD:EE:01\tSpeaker\nAA:BB:CC:DD:EE:02\tGamepad\n")
+        time.sleep(7.5)                                            # the reading has ended by now
+        self.assertIn("Paired devices choice [*Choose...|Gamepad]", b.dump())     # the open list is as it was
+        b.keys("back")                                             # closed: the reading shows
+        self.assertTrue(wait_for(lambda: "Paired devices choice [*Choose...|Speaker|Gamepad]" in b.dump(), 10))
+        b.finish()
+
+    def test_bluetooth_connects_disconnects_and_forgets(self):
+        b = self.box(bt={"bt-powered": "", "bt-seen": "", "bt-paired": "AA:BB:CC:DD:EE:02\tGamepad\n", "bt-connected": ""}).start("Bluetooth")
+        bt_settled(b)
+        b.keys("ok", "down", "down", "down", "down", "ok", "down", "ok")        # rows: switch, status, look, paired: open it, take the device, choose
+        self.assertTrue(wait_for(lambda: "connect AA:BB:CC:DD:EE:02" in b.tool_log("bt")))
+        self.assertTrue(wait_for(lambda: "Paired devices choice [*Choose...|Gamepad (on)]" in b.dump()))
+        b.keys("ok", "down", "ok")                                      # the same again: it is connected now, so this disconnects
+        self.assertTrue(wait_for(lambda: "disconnect AA:BB:CC:DD:EE:02" in b.tool_log("bt")))
+        self.assertTrue(wait_for(lambda: "Paired devices choice [*Choose...|Gamepad]" in b.dump()))
+        b.keys("down", "ok", "down", "ok")                              # "Forget a device": take the device, choose
+        self.assertTrue(wait_for(lambda: "forget AA:BB:CC:DD:EE:02" in b.tool_log("bt")))
+        self.assertTrue(wait_for(lambda: "(hidden) Paired devices" in b.dump()))
+        b.finish()
+
+    def test_forgetting_the_last_device_leaves_the_focus_on_a_row_that_is_there(self):
+        # the Forget row goes with the last paired device; the saved row index then points past the visible rows, and the page used to
+        # dereference a missing row (a segmentation fault) when OK took the focus into the rows again
+        b = self.box(bt={"bt-powered": "", "bt-seen": "", "bt-paired": "AA:BB:CC:DD:EE:02\tGamepad\n", "bt-connected": ""}).start("Bluetooth")
+        bt_settled(b)
+        b.keys("ok", "down", "down", "down", "down", "down", "ok", "down", "ok")      # rows: switch, status, name, look, paired, forget: open it, choose the device
+        self.assertTrue(wait_for(lambda: "forget AA:BB:CC:DD:EE:02" in b.tool_log("bt")))
+        self.assertTrue(wait_for(lambda: "(hidden) Forget a device" in b.dump(), 10))
+        b.keys("back", "ok")                                          # out to the areas, and into the rows again
+        d = b.dump()                                                  # the page must still answer
+        self.assertIn("area Bluetooth focus rows", d)
+        row = int(d.split("row ", 1)[1].split()[0])
+        self.assertLess(row, 4)                                       # a visible row: switch, status, name, look
+        b.keys("left", "right", "ok", "down", "up")                   # and keys on that row do no harm
+        self.assertIn("area Bluetooth", b.dump())
         b.finish()
 
     def test_wifi_shows_and_never_the_password(self):

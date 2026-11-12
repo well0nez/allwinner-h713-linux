@@ -19,7 +19,7 @@ enum kind { R_SLIDER, R_SWITCH, R_CHOICE, R_ACTION, R_INFO, R_CORNERS, R_STEPPER
 
 #define MAXOPT	10
 #define MAXROW	10
-#define MAXAREA	10
+#define MAXAREA	12
 extern int area_keystone, area_sound, area_wifi;	/* their places in areas[]: the Colour area may be left out (rows_init) */
 #define AREA_KEYSTONE	area_keystone
 #define AREA_SOUND	area_sound
@@ -65,7 +65,9 @@ bool ctl(const char *sock, const char *line, char *out, size_t n);
 bool tv(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 bool warp(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 extern char reply[2048];		/* the last answer of tv()/warp() */
+bool tool_present(const char *name);					/* an executable of that name is in the tools' directory or on PATH */
 int run(const char *const *argv, char *out, size_t n, int timeout_ms);	/* the tool's exit status, -1 not run */
+int spawn_out(const char *const *argv, int *fd);	/* started, not waited for; its output is read from *fd without blocking: the pid */
 int spawn(const char *const *argv);	/* started, not waited for: the pid */
 bool conf_get(const char *file, const char *key, char *out, size_t n);
 bool conf_set(const char *file, const char *key, const char *val);
@@ -86,6 +88,7 @@ void page_close(void);
 
 /* rows.c */
 extern struct area areas[MAXAREA];
+extern bool rows_hold;		/* a list of choices is open: rows must not get other options under it (a snapshot waits) */
 extern int nareas;
 void rows_init(void);
 void rows_enter(int area);		/* read the tools for the area that is opened */

@@ -9,6 +9,7 @@
  */
 #define _GNU_SOURCE
 #include <ctype.h>
+#include <errno.h>
 #include <math.h>
 #include <dirent.h>
 #include <glob.h>
@@ -26,6 +27,8 @@ struct area areas[MAXAREA];
 int nareas;
 int area_keystone = -1, area_sound = -1, area_wifi = -1;
 static int area_lamp = -1;
+static struct row *r_btpower, *r_btstatus, *r_btname, *r_btadd, *r_btfound, *r_btpaired, *r_btforget;
+static bool bt_on[MAXOPT];		/* the paired devices (r_btpaired's options) that are connected now */
 
 /*
  * The Colour area (hue and saturation of six primaries, the firmware's colour manager) is left out: on the HY310 the block
@@ -114,6 +117,7 @@ static void picture_save(void)
 
 static void turn_settle(void);
 static void turn_start(void);
+static void bt_snap_stop(void);
 
 void rows_flush(void)
 {
@@ -121,6 +125,7 @@ void rows_flush(void)
 		picture_save();
 	turn_settle();			/* the last value the hand set is applied, though the page ends: its run goes on alone */
 	turn_start();
+	bt_snap_stop();			/* a Bluetooth snapshot still being read does not outlive the page */
 }
 
 /* --- a few things the tools print --------------------------------------------------------------------------- */
@@ -1132,6 +1137,235 @@ static void wifi_enter(struct area *a)
 	wifi_at = now_s() + 5.0;
 }
 
+/* --- Bluetooth: look for, pair, connect and forget devices (h713-bt, over bluez) ------------------------------ */
+
+/*
+ * What the controller and bluez say is fetched by one `h713-bt snapshot` that runs beside the page: status, the devices found, the
+ * devices paired. It takes a second or more (bluetoothctl is slow while the radio scans) and the page must keep answering keys, so
+ * rows_tick() collects it when it ends. The first time the area shows "Loading..."; after that (a job ended, the area is entered again)
+ * what was read last stays on the page until the new answer replaces it.
+ */
+static struct { pid_t pid; int fd; char buf[4096]; size_t len; double deadline; } bt_snap = { .fd = -1 };
+static bool bt_have;			/* a snapshot has been read at least once */
+static char bt_keep[48];		/* the word a job ended with on the status row: it stays over the next snapshot */
+
+static void bt_snap_stop(void)
+{
+	if (bt_snap.pid > 0) {
+		kill(-bt_snap.pid, SIGKILL);	/* its own process group: h713-bt and the bluetoothctl it started */
+		waitpid(bt_snap.pid, NULL, 0);
+	}
+	if (bt_snap.fd >= 0)
+		close(bt_snap.fd);
+	bt_snap.pid = 0;
+	bt_snap.fd = -1;
+}
+
+/* S cut to at most MAX bytes without leaving half of a multi-byte character (a name like "Müllers Telefon") */
+static void utf8_clip(char *s, size_t max)
+{
+	if (strlen(s) <= max)
+		return;
+	while (max > 0 && ((unsigned char)s[max] & 0xC0) == 0x80)
+		max--;
+	s[max] = '\0';
+}
+
+/* one line of the snapshot ("MAC <TAB> connected <TAB> name") as an option of a choice; a connected one says so */
+static void bt_add(struct row *r, bool *connected, const char *line)
+{
+	char mac[24], name[48], label[24];
+	int on;
+
+	if (r->n >= MAXOPT || sscanf(line, "%23[^\t]\t%d\t%47[^\n]", mac, &on, name) != 3)
+		return;
+	utf8_clip(name, on ? 16 : 23);
+	snprintf(label, sizeof(label), on ? "%s (on)" : "%s", name);
+	if (connected)
+		connected[r->n] = on != 0;
+	add_opt(r, mac, label);
+}
+
+bool rows_hold;
+
+/* the snapshot read (text, what it printed), or none (text NULL: it did not answer in time, or could not be started) */
+static void bt_snap_apply(char *text)
+{
+	bool ctrl = false, on = false;
+	struct row *into = NULL;
+	char *save = NULL, *line;
+
+	if (!text && bt_have) {			/* no answer in time: what was read last stays on the page, the status says so */
+		snprintf(r_btstatus->text, sizeof(r_btstatus->text), "No answer");
+		bt_keep[0] = '\0';
+		return;
+	}
+	r_btfound->n = r_btpaired->n = r_btforget->n = 0;
+	r_btname->text[0] = '\0';
+	for (line = text ? strtok_r(text, "\n", &save) : NULL; line; line = strtok_r(NULL, "\n", &save)) {
+		if (!strcmp(line, "controller yes"))
+			ctrl = true;
+		else if (!strncmp(line, "name ", 5))
+			snprintf(r_btname->text, sizeof(r_btname->text), "%s", line + 5);	/* what other devices call this one: read only */
+		else if (!strcmp(line, "powered yes"))
+			on = true;
+		else if (!strcmp(line, "found") || !strcmp(line, "paired")) {
+			into = line[0] == 'f' ? r_btfound : r_btpaired;
+			into->n = 0;
+			into->val = 0;
+			add_opt(into, "", "Choose...");	/* the row stands on this: choosing the first device is then a change, and a change is what acts */
+			if (into == r_btpaired)
+				bt_on[0] = false;
+		} else if (into)
+			bt_add(into, into == r_btpaired ? bt_on : NULL, line);
+	}
+	if (r_btfound->n == 1)
+		r_btfound->n = 0;		/* only the placeholder: no devices */
+	if (r_btpaired->n == 1)
+		r_btpaired->n = 0;
+	memcpy(r_btforget->opt, r_btpaired->opt, sizeof(r_btforget->opt));
+	memcpy(r_btforget->arg, r_btpaired->arg, sizeof(r_btforget->arg));
+	r_btforget->n = r_btpaired->n;
+	r_btforget->val = 0;
+	r_btpower->val = on;
+	r_btpower->hidden = !ctrl;
+	r_btname->hidden = !ctrl || !r_btname->text[0];
+	r_btadd->hidden = !ctrl || !on;
+	r_btfound->hidden = !r_btfound->n;
+	r_btpaired->hidden = !r_btpaired->n;
+	r_btforget->hidden = !r_btpaired->n;
+	snprintf(r_btstatus->text, sizeof(r_btstatus->text), "%s",
+		 bt_keep[0] ? bt_keep : !text ? "No answer" : !ctrl ? "No controller" : !on ? "Off" : "On");
+	bt_keep[0] = '\0';
+	bt_have = true;
+}
+
+/* start reading the controller and the lists; the answer comes through rows_tick() */
+static void bt_load(void)
+{
+	const char *argv[] = { "h713-bt", "snapshot", NULL };
+
+	bt_snap_stop();
+	bt_snap.len = 0;
+	bt_snap.buf[0] = '\0';
+	bt_snap.pid = spawn_out(argv, &bt_snap.fd);
+	if (bt_snap.pid <= 0) {
+		bt_snap.pid = 0;
+		bt_snap_apply(NULL);
+		return;
+	}
+	bt_snap.deadline = now_s() + (getenv("H713_SETTINGS_BT_WAIT") ? atof(getenv("H713_SETTINGS_BT_WAIT")) : 30);	/* snapshot's own calls may take 10 s each */
+	if (!bt_have) {
+		r_btpower->hidden = r_btname->hidden = r_btadd->hidden = r_btfound->hidden = r_btpaired->hidden = r_btforget->hidden = true;
+		snprintf(r_btstatus->text, sizeof(r_btstatus->text), "Loading...");
+	}
+}
+
+/* called from rows_tick(): take what the snapshot printed so far; at its end (or when it takes too long) show it */
+static void bt_snap_poll(bool *changed)
+{
+	bool end = false, got_eof = false;
+
+	if (bt_snap.pid <= 0)
+		return;
+	for (;;) {
+		ssize_t got = read(bt_snap.fd, bt_snap.buf + bt_snap.len, sizeof(bt_snap.buf) - bt_snap.len - 1);
+
+		if (got > 0) {
+			bt_snap.len += (size_t)got;
+			bt_snap.buf[bt_snap.len] = '\0';
+			if (bt_snap.len + 1 < sizeof(bt_snap.buf))
+				continue;
+			end = true;		/* more than the list holds: show what fits */
+		} else if (got == 0) {
+			end = got_eof = true;
+		} else if (errno != EAGAIN && errno != EINTR) {
+			end = true;
+		}
+		break;
+	}
+	if (rows_hold)
+		return;			/* a list of devices is open: its options stay what the user sees, the reading is shown once it is closed */
+	if (end) {
+		int status = 0;
+		bool whole = got_eof;
+
+		if (waitpid(bt_snap.pid, &status, WNOHANG) != bt_snap.pid) {	/* still running (the list did not fit, or the pipe broke): do not wait for it */
+			kill(-bt_snap.pid, SIGKILL);
+			waitpid(bt_snap.pid, &status, 0);
+			whole = false;
+		}
+		bt_snap.pid = 0;
+		bt_snap_apply(whole ? (WIFEXITED(status) && WEXITSTATUS(status) == 0 ? bt_snap.buf : NULL) : bt_snap.len ? bt_snap.buf : NULL);
+		bt_snap_stop();
+		*changed = true;
+	} else if (now_s() > bt_snap.deadline) {
+		bt_snap_stop();
+		bt_snap_apply(NULL);
+		*changed = true;
+	}
+}
+
+static void bt_enter(struct area *a)
+{
+	(void)a;
+	bt_load();
+}
+
+static void bt_power_apply(struct row *r, int dir)
+{
+	const char *argv[] = { "h713-bt", "power", NULL, NULL };
+
+	r->val = dir ? dir > 0 : !r->val;
+	argv[2] = r->val ? "on" : "off";
+	/* a job on the status row: its word shows while the controller switches, and the snapshot that follows says what it did */
+	if (!job_start(r_btstatus, argv, r->val ? "Turning on..." : "Turning off...", "", "Failed"))
+		bt_load();
+}
+
+static void bt_scan_apply(struct row *r, int dir)
+{
+	const char *argv[] = { "h713-bt", "scan", "12", NULL };
+
+	(void)dir;
+	job_start(r, argv, "Looking...", "Done", "Failed");
+}
+
+static void bt_pair_apply(struct row *r, int dir)
+{
+	const char *argv[] = { "h713-bt", "pair", r->arg[r->val], NULL };
+
+	(void)dir;
+	if (r->n && r->arg[r->val][0])
+		job_start(r_btstatus, argv, "Pairing...", "Paired", "Pairing failed");
+}
+
+static void bt_connect_apply(struct row *r, int dir)
+{
+	const char *argv[] = { "h713-bt", bt_on[r->val] ? "disconnect" : "connect", r->arg[r->val], NULL };
+
+	(void)dir;
+	if (r->n && r->arg[r->val][0])
+		job_start(r_btstatus, argv, bt_on[r->val] ? "Disconnecting..." : "Connecting...", "Done", "Failed");
+}
+
+static void bt_forget_apply(struct row *r, int dir)
+{
+	const char *argv[] = { "h713-bt", "forget", r->arg[r->val], NULL };
+
+	(void)dir;
+	if (r->n && r->arg[r->val][0])
+		job_start(r_btstatus, argv, "Forgetting...", "Forgotten", "Failed");
+}
+
+/* a job on the page's Bluetooth rows ended: the lists changed with it, the word it ended with stays on its row */
+static void bt_job_done(struct row *r, int code)
+{
+	/* h713-bt pair: exit 3 is paired, not connected; any other word the job left on the status row stays over the next snapshot */
+	snprintf(bt_keep, sizeof(bt_keep), "%.47s", r != r_btstatus ? "" : code == 3 ? "Paired, not connected" : r->text);
+	bt_load();
+}
+
 /* --- the page's timers: jobs that ended, the save when the hand has rested, the Wi-Fi line ------------------ */
 
 void rows_enter(int i)
@@ -1159,6 +1393,8 @@ int rows_wake_ms(void)
 
 	if (job.pid > 0)
 		next = t + 0.2;
+	if (bt_snap.pid > 0 && (!next || t + 0.1 < next))
+		next = t + 0.1;
 	if (save_at && (!next || save_at < next))
 		next = save_at;
 	if (active == AREA_WIFI && wifi_at && (!next || wifi_at < next))
@@ -1172,10 +1408,14 @@ void rows_tick(bool *changed)
 {
 	int status;
 
+	bt_snap_poll(changed);
+
 	if (job.pid > 0 && waitpid(job.pid, &status, WNOHANG) == job.pid) {
 		bool good = WIFEXITED(status) && WEXITSTATUS(status) == 0;
 
 		snprintf(job.row->text, sizeof(job.row->text), "%s", good ? job.ok : job.bad);
+		if (r_btstatus && (job.row == r_btstatus || job.row == r_btadd))
+			bt_job_done(job.row, WIFEXITED(status) ? WEXITSTATUS(status) : -1);
 		if (!good && job.row == r_turn)
 			fprintf(stderr, "h713-settings: Turn to wall: h713-keystone once --apply did not succeed\n");
 		job.pid = 0;
@@ -1349,4 +1589,28 @@ void rows_init(void)
 	info(a, "Signal");
 	info(a, "Address");
 	areas[AREA_WIFI].row[0].note = "Changing the network needs a keyboard: use the web page of the projector.";
+
+	/* Bluetooth: only where h713-bt is in the image; without a controller (Wi-Fi's modules are not loaded) the area says so */
+	{
+		if (tool_present("h713-bt")) {
+			a = &areas[nareas++];
+			a->name = "Bluetooth", a->icon = "bt", a->enter = bt_enter;
+			r_btpower = r = new_row(a, "Bluetooth", R_SWITCH);
+			r->apply = bt_power_apply;
+			r_btstatus = info(a, "Status");
+			r_btname = info(a, "Visible as");
+			r_btadd = r = new_row(a, "Look for devices", R_ACTION);
+			r->apply = bt_scan_apply;
+			r->note = "Puts a device in pairing mode first, then looks for twelve seconds.";
+			r_btfound = r = new_row(a, "Pair a device", R_CHOICE);
+			r->apply = bt_pair_apply, r->more = true;
+			r->note = "The devices found and not paired yet. A device that shows a passkey to type cannot be paired here.";
+			r_btpaired = r = new_row(a, "Paired devices", R_CHOICE);
+			r->apply = bt_connect_apply, r->more = true;
+			r->note = "Choose one to connect it, or to disconnect it when it is connected (on).";
+			r_btforget = r = new_row(a, "Forget a device", R_CHOICE);
+			r->apply = bt_forget_apply, r->more = true;
+			r->note = "Removes the device and its keys; it has to be paired again.";
+		}
+	}
 }
