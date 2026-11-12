@@ -113,6 +113,72 @@ int main(void)
 	check(!audio_curve_load(dir, why, sizeof(why)) && strstr(why, "No such file"), "no file: refused, the curve stays");
 	check(!vendor_curve_on && audio_curve_q(100) == -38, "after every refusal the built-in curve");
 
+	/* tv.conf volume_offset_db: the curve raised, ending at 0 dB; the floor, a value above 0 and the way back stay right */
+	volume_offset_q = 30;	/* 7.5 dB */
+	check(audio_curve_q(100) == -8 && audio_curve_q(50) == -58 && audio_curve_q(1) == -134,
+	      "7.5 dB raise on the built-in curve: 100 = -2 dB, 50 = -14.5 dB, 1 = -33.5 dB");
+	check(audio_curve_q(0) == AUDIO_CURVE_OFF_Q, "... the floor (position 0) is not raised");
+	for (bad = 0, n = 1; n <= 100; n++)
+		bad += audio_curve_n(audio_curve_q(n)) != n;
+	check(bad == 0, "... every position's quarter dB leads back to it");
+	check(audio_curve_n(-8) == 100 && audio_curve_n(0) == 100 && audio_curve_n(-135) == 0,
+	      "... 0 dB on the card is 100, below position 1 is 0");
+	volume_offset_q = AUDIO_OFFSET_MAX_Q;	/* 9.5 dB, the largest: the top lands on 0 dB and no position is flattened against it */
+	check(AUDIO_OFFSET_MAX_Q == 38 && audio_curve_q(100) == 0 && audio_curve_q(99) == -1,
+	      "9.5 dB raise on the built-in curve: the top is 0 dB, the next position below it -0.25 dB");
+	for (bad = 0, n = 1; n <= 100; n++)
+		bad += audio_curve_n(audio_curve_q(n)) != n;
+	check(bad == 0, "... every position still leads back to itself (no plateau)");
+	volume_offset_q = 30;
+	write_ini(own, NULL);
+	check(audio_curve_load(dir, why, sizeof(why)), "the board's own curve is read again");
+	vendor_curve_on = true;
+	check(audio_curve_q(100) == 2 && audio_curve_q(50) == -18 && audio_curve_q(1) == -170,
+	      "7.5 dB raise on a board's own curve: a value above 0 stays, the others rise by 7.5 dB");
+	vendor_curve_on = false;
+	volume_offset_q = 0;
+	check(audio_curve_q(100) == -38 && audio_curve_q(50) == -88, "without the raise the built-in curve again");
+	{
+		char path[96];
+		struct conf c;
+		FILE *f;
+
+		memset(&c, 0, sizeof(c));
+		snprintf(path, sizeof(path), "%s/tv.conf", dir);
+		c.path = path;
+		f = fopen(path, "w");
+		fprintf(f, "volume_offset_db = 7.5\n");
+		fclose(f);
+		conf_read(&c);
+		check(c.volume_offset_q == 30, "tv.conf: volume_offset_db = 7.5 is 30 quarter dB");
+		f = fopen(path, "w");
+		fprintf(f, "volume_offset_db = 9.75\n");
+		fclose(f);
+		conf_read(&c);
+		check(c.volume_offset_q == 0, "tv.conf: more than 9.5 dB is refused, no offset");
+		f = fopen(path, "w");
+		fprintf(f, "volume_offset_db = loud\n");
+		fclose(f);
+		conf_read(&c);
+		check(c.volume_offset_q == 0, "tv.conf: not a number is refused, no offset");
+		f = fopen(path, "w");
+		fprintf(f, "volume_offset_db = -3\n");
+		fclose(f);
+		conf_read(&c);
+		check(c.volume_offset_q == 0, "tv.conf: a negative value is refused, no offset");
+		f = fopen(path, "w");
+		fprintf(f, "volume_offset_db = nan\n");
+		fclose(f);
+		conf_read(&c);
+		check(c.volume_offset_q == 0, "tv.conf: nan is refused, no offset (it passes every comparison)");
+		f = fopen(path, "w");
+		fprintf(f, "volume_offset_db = 7.5\nvolume_offset_db = 3\n");
+		fclose(f);
+		conf_read(&c);
+		check(c.volume_offset_q == 12, "tv.conf: the last line wins (3 dB is 12 quarter dB)");
+		unlink(path);
+	}
+
 	rmdir(dir);
 	printf("%s\n", failed ? "FAILED" : "all passed");
 	return failed ? 1 : 0;

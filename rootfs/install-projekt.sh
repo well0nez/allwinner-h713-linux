@@ -211,6 +211,18 @@ board_volume_curve() {
 	printf '%s' "$got"
 }
 
+# VOLUME_OFFSET_DB of boards/$H713_BOARD (variant.env over board.env): a number 0..9.5 -- h713-tv raises its volume curve by
+# that many dB (the top ends at 0 dB). Unset: nothing is written and the curve stays as it is. Anything else stops the build.
+board_volume_offset() {
+	local env="$PROJECT_ROOT/boards/$H713_BOARD/board.env" got
+	got=$( set +u; . "$env" >/dev/null 2>&1 || exit 1
+		[[ -z "$H713_VARIANT" ]] || . "${env%/board.env}/variants/$H713_VARIANT/variant.env" >/dev/null 2>&1 || exit 1
+		printf '%s' "${VOLUME_OFFSET_DB:-}" ) || { warn "boards/$H713_BOARD: board.env not sourceable"; return 1; }
+	[[ -z "$got" ]] || { [[ "$got" =~ ^[0-9]+(\.[0-9]+)?$ ]] && awk -v v="$got" 'BEGIN { exit !(v <= 9.5) }'; } || \
+		{ warn "boards/$H713_BOARD: VOLUME_OFFSET_DB '$got' is not a number from 0 to 9.5"; return 1; }
+	printf '%s' "$got"
+}
+
 # UNDER_PAGE of boards/$H713_BOARD (variant.env over board.env): "off" -- no black frame on the video plane under an
 # opaque page, the output on the RGB channel alone (the HY320, whose mix rolls the RGB channel) -- or "black"; unset:
 # nothing is written and h713-tv keeps its default, black. Another word stops the build.
@@ -370,6 +382,7 @@ check_sources() {
 	if [[ -n "$H713_BOARD" ]] && ! board_features >/dev/null; then errors=1; fi
 	if [[ -n "$H713_BOARD" ]] && ! board_hostname >/dev/null; then errors=1; fi
 	if [[ -n "$H713_BOARD" ]] && ! board_volume_curve >/dev/null; then errors=1; fi
+	if [[ -n "$H713_BOARD" ]] && ! board_volume_offset >/dev/null; then errors=1; fi
 	if [[ -n "$H713_BOARD" ]] && ! board_focus >/dev/null; then errors=1; fi
 	if [[ -x "$H713_KS_SRC/h713-keystone" ]] && ! keystone_conf >/dev/null; then errors=1; fi
 	if [[ -n "$H713_CRUST_BIN" ]]; then
@@ -531,6 +544,12 @@ if [[ -n "$H713_BOARD" ]]; then
 		printf '\n# board %s (board.env VOLUME_CURVE): the volume curve\nvolume_curve = %s\n' "$H713_BOARD" "$VC" \
 			>> "$TREE/etc/h713/tv.conf"
 		info "tv.conf: volume_curve = $VC (board $H713_BOARD)"
+	fi
+	VO=$(board_volume_offset) || die "boards/$H713_BOARD: VOLUME_OFFSET_DB not usable (see above)"
+	if [[ -n "$VO" ]]; then
+		printf '\n# board %s (VOLUME_OFFSET_DB): the volume curve raised, ending at 0 dB\nvolume_offset_db = %s\n' "$H713_BOARD" "$VO" \
+			>> "$TREE/etc/h713/tv.conf"
+		info "tv.conf: volume_offset_db = $VO (board $H713_BOARD)"
 	fi
 	UP=$(board_under_page) || die "boards/$H713_BOARD: UNDER_PAGE not usable (see above)"
 	if [[ -n "$UP" ]]; then
