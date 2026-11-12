@@ -1,0 +1,259 @@
+#!/usr/bin/env python3
+"""h713-bt -- pair, connect and forget Bluetooth devices from a script or a front end such as the settings page.
+
+A thin layer over bluez' bluetoothctl (the controller is brought up by h713-bluetooth.service, which needs Wi-Fi's modules: the AIC8800
+is one chip):
+
+  status              "controller yes|no", "powered yes|no"
+  snapshot            status, and when the controller is on the lists in one go (one start, one scan of bluez' state, for a front
+                      end that must not wait): the lines of status, "name" and the name this device has for others to see, then
+                      "found" and its devices, then "paired" and its devices
+  power on|off        switch the controller
+  scan [SECONDS]      look for devices for SECONDS (default 12), then list what was found
+  found               the devices seen and not paired:   MAC <TAB> connected <TAB> name
+  paired              the paired devices, same columns
+  pair MAC            pair, trust and connect in one bluetoothctl session (while the device is being paired it answers a
+                      PIN request with 0000 and a yes/no confirmation with yes); exit 3 when it paired but no
+                      profile could connect (an audio-only device that offers no profile this image can use)
+  connect MAC         connect a paired device
+  disconnect MAC
+  forget MAC          remove the device and its keys
+
+Devices without a name (the controller knows only the address) are not listed. Exit 0 on success, 1 on a failure, 3 paired but not
+connected, 7 when this machine has no controller. $H713_BLUETOOTHCTL replaces bluetoothctl (the tests).
+"""
+
+import os
+import re
+import select
+import subprocess
+import sys
+import time
+
+CTL = os.environ.get("H713_BLUETOOTHCTL", "bluetoothctl")
+MAC = re.compile(r"^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$")
+NOT_HERE = 7
+NOT_CONNECTED = 3
+
+
+def ctl(*args, timeout=30):
+    """bluetoothctl with the arguments; (exit status, output). A timeout is a failure with what it had said."""
+    cmd = [CTL] + list(args)
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return p.returncode, p.stdout
+    except subprocess.TimeoutExpired:
+        return 1, ""
+    except OSError:
+        return NOT_HERE, ""
+
+
+ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+MACS = re.compile(r"[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}")
+QUESTION = re.compile(r"\(yes/no\)|Enter PIN code")
+
+
+def pair_session(mac):
+    """Pair, trust and connect MAC inside ONE long-lived bluetoothctl, as an interactive user would.
+
+    Three short bluetoothctl processes (pair; trust; connect) leave a legacy-PIN gamepad "Paired" but not "Bonded": the pairing ends with
+    the process that made it, and bluez then refuses the device's HID connection. In one session the agent stays registered until the
+    device is connected and the link key is kept. The agent can type a PIN (0000, what gamepads and old keyboards use) and say yes to a
+    numeric comparison; a passkey that has to be typed from the device's own display cannot be answered here.
+    Returns (paired, connected, last line of the connect answer), or None when bluetoothctl cannot be started."""
+    try:
+        p = subprocess.Popen([CTL], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0)
+    except OSError:
+        return None
+    seen = {"text": "", "answered": 0}
+
+    def say(line):
+        try:
+            p.stdin.write((line + "\n").encode())
+            p.stdin.flush()
+        except OSError:
+            pass
+
+    def last_mac(text):
+        found = MACS.findall(text)
+        return found[-1].upper() if found else None
+
+    def wait(done, timeout, answer=False):
+        """Read until one of `done` appears in what came since the last wait. With `answer`, a PIN request is answered with 0000 and a
+        yes/no question with yes: only while the device we are pairing is being paired, and only when the device bluetoothctl named last
+        before the question is that one (the question itself names none), not for another device that asks meanwhile."""
+        start, end = len(seen["text"]), time.monotonic() + timeout
+        while time.monotonic() < end:
+            ready, _, _ = select.select([p.stdout], [], [], 0.2)
+            if ready:
+                chunk = os.read(p.stdout.fileno(), 4096)
+                if not chunk:
+                    return None
+                seen["text"] += ANSI.sub("", chunk.decode(errors="replace")).replace("\r", "")
+            new = seen["text"][start:]
+            questions = list(QUESTION.finditer(seen["text"]))
+            if len(questions) > seen["answered"]:
+                seen["answered"] = len(questions)
+                if answer and last_mac(seen["text"][:questions[-1].start()]) == mac.upper():
+                    say("0000" if questions[-1].group(0) == "Enter PIN code" else "yes")
+            for d in done:
+                if d in new:
+                    return d
+        return None
+
+    try:
+        say("agent KeyboardDisplay")
+        wait(("Agent registered",), 3)
+        say("default-agent")
+        wait(("Default agent request successful",), 3)
+        say("pair " + mac)
+        got = wait(("Pairing successful", "AlreadyExists", "Failed to pair"), 40, answer=True)
+        paired = got in ("Pairing successful", "AlreadyExists")
+        if not paired:
+            return (False, False, "")
+        say("trust " + mac)
+        wait(("trust succeeded", "Failed to"), 5)
+        say("connect " + mac)
+        got = wait(("Connection successful", "Failed to connect"), 30)
+        last = [l for l in seen["text"].splitlines() if "onnect" in l]
+        return (True, got == "Connection successful", (last or ["no answer"])[-1].strip())
+    finally:
+        say("quit")
+        try:
+            p.wait(5)
+        except subprocess.TimeoutExpired:
+            p.kill()
+
+
+def controller():
+    rc, out = ctl("show", timeout=10)
+    if rc == NOT_HERE or rc != 0 or "Controller" not in out:
+        return None
+    return out
+
+
+def powered(show):
+    return bool(re.search(r"^\s*Powered:\s*yes", show or "", re.M))
+
+
+def adapter_name(show):
+    """The name other devices see this one under (the controller's Alias, which is its Name until someone sets another)."""
+    m = re.search(r"^\s*Alias:\s*(\S.*?)\s*$", show or "", re.M) or re.search(r"^\s*Name:\s*(\S.*?)\s*$", show or "", re.M)
+    return m.group(1).replace("\t", " ") if m else ""
+
+
+def devices(kind=None):
+    """[(mac, name)] from `devices` (all seen) or `devices Paired`, named ones only."""
+    return parse_devices(ctl("devices", *([kind] if kind else []), timeout=10)[1])
+
+
+def parse_devices(out):
+    res = []
+    for line in out.splitlines():
+        m = re.match(r"^Device\s+(\S+)\s+(.*)$", line.strip())
+        if m and MAC.match(m.group(1)) and m.group(2).strip() and not re.fullmatch(r"[0-9A-Fa-f]{2}([:-][0-9A-Fa-f]{2}){5}", m.group(2).strip()):
+            res.append((m.group(1).upper(), m.group(2).strip()))
+    return res
+
+
+def connected_set(paired):
+    """The MACs among `paired` that are connected: one `devices Connected` call, `info` per device where bluetoothctl lacks it."""
+    rc, out = ctl("devices", "Connected", timeout=10)
+    if rc == 0:
+        return {m for m, _ in parse_devices(out)}
+    return {m for m, _ in paired if re.search(r"^\s*Connected:\s*yes", ctl("info", m, timeout=10)[1], re.M)}
+
+
+def list_devices(kind, paired=None):
+    """MAC <TAB> connected <TAB> name for the found (seen, not paired) or the paired devices."""
+    if paired is None:
+        paired = devices("Paired")
+    known = {m for m, _ in paired}
+    if kind == "found":
+        rows, on = [(m, n) for m, n in devices(None) if m not in known], set()    # not paired, so not connected: no questions
+    else:
+        rows, on = paired, connected_set(paired)
+    for mac, name in rows:
+        print("%s\t%d\t%s" % (mac, 1 if mac in on else 0, name.replace("\t", " ")))
+
+
+def need_mac(args):
+    if len(args) != 1 or not MAC.match(args[0]):
+        print("h713-bt: %s needs a device address (AA:BB:CC:DD:EE:FF)" % (sys.argv[1] if len(sys.argv) > 1 else ""), file=sys.stderr)
+        sys.exit(2)
+    return args[0].upper()
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__)
+        return 0
+    cmd, args = argv[0], argv[1:]
+    show = controller()
+    if show is None:
+        if cmd in ("status", "snapshot"):
+            print("controller no\npowered no")
+            return 0
+        print("h713-bt: no Bluetooth controller (h713-bluetooth.service, and Wi-Fi's modules, bring it up)", file=sys.stderr)
+        return NOT_HERE
+    if cmd in ("status", "snapshot"):
+        print("controller yes\npowered %s" % ("yes" if powered(show) else "no"))
+        if cmd == "snapshot":
+            print("name %s" % adapter_name(show))
+        if cmd == "snapshot" and powered(show):
+            paired = devices("Paired")
+            print("found")
+            list_devices("found", paired)
+            print("paired")
+            list_devices("paired", paired)
+        return 0
+    if cmd == "power":
+        if args not in (["on"], ["off"]):
+            print("usage: h713-bt power on|off", file=sys.stderr)
+            return 2
+        rc, _ = ctl("power", args[0], timeout=15)
+        return 0 if rc == 0 else 1
+    if cmd == "scan":
+        secs = 12
+        if args:
+            try:
+                secs = max(3, min(60, int(args[0])))
+            except ValueError:
+                print("usage: h713-bt scan [SECONDS]", file=sys.stderr)
+                return 2
+        if not powered(show):
+            ctl("power", "on", timeout=15)
+        ctl("--timeout", str(secs), "scan", "on", timeout=secs + 15)
+        list_devices("found")
+        return 0
+    if cmd in ("found", "paired"):
+        list_devices(cmd)
+        return 0
+    if cmd == "pair":
+        mac = need_mac(args)
+        if not powered(show):
+            ctl("power", "on", timeout=15)
+        res = pair_session(mac)
+        if res is None:
+            return NOT_HERE
+        paired, connected_ok, last = res
+        if not paired:
+            return 1
+        if connected_ok:
+            return 0
+        print("h713-bt: paired, but no profile could connect (%s)" % last, file=sys.stderr)
+        return NOT_CONNECTED
+    if cmd in ("connect", "disconnect"):
+        mac = need_mac(args)
+        rc, out = ctl(cmd, mac, timeout=30)
+        return 0 if rc == 0 and "successful" in out.lower() else 1
+    if cmd == "forget":
+        mac = need_mac(args)
+        rc, _ = ctl("remove", mac, timeout=15)
+        return 0 if rc == 0 else 1
+    print("h713-bt: unknown command %r (try --help)" % cmd, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
