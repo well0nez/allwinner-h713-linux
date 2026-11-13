@@ -188,6 +188,30 @@ board_hostname() {
 	printf '%s' "$got"
 }
 
+# HOSTNAME_PRETTY of boards/$H713_BOARD (variant.env over board.env): the device's name for people, in /etc/machine-info as PRETTY_HOSTNAME.
+# Other devices see it (bluez names the Bluetooth controller after it, over the network hostname). Unset: nothing is written, and the
+# plain hostname stays the name. Letters, digits, spaces and . _ ( ) -, 1..63 characters; anything else stops the build.
+board_hostname_pretty() {
+	local env="$PROJECT_ROOT/boards/$H713_BOARD/board.env" got
+	got=$( set +u; . "$env" >/dev/null 2>&1 || exit 1
+		[[ -z "$H713_VARIANT" ]] || . "${env%/board.env}/variants/$H713_VARIANT/variant.env" >/dev/null 2>&1 || exit 1
+		printf '%s' "${HOSTNAME_PRETTY:-}" ) || { warn "boards/$H713_BOARD: board.env not sourceable"; return 1; }
+	[[ -z "$got" || "$got" =~ ^[A-Za-z0-9][A-Za-z0-9\ ._\(\)-]{0,62}$ ]] || \
+		{ warn "boards/$H713_BOARD: HOSTNAME_PRETTY '$got' is not a name (letters, digits, space . _ ( ) -, 1..63 characters)"; return 1; }
+	printf '%s' "$got"
+}
+
+# PRETTY_HOSTNAME into the tree's /etc/machine-info, over an existing line of its own and beside any other line already there.
+set_pretty_hostname() {
+	local file="$1/etc/machine-info" name="$2"
+	install -d -m 0755 "$1/etc"
+	if [[ -f "$file" ]] && grep -q '^PRETTY_HOSTNAME=' "$file"; then
+		sed -i "s/^PRETTY_HOSTNAME=.*/PRETTY_HOSTNAME=\"$name\"/" "$file"
+	else
+		printf 'PRETTY_HOSTNAME="%s"\n' "$name" >> "$file"
+	fi
+}
+
 # KEYSTONE of boards/$H713_BOARD (variant.env over board.env): "key=value ..." over h713-keystone's
 # defaults - the IIO name and axes of an accelerometer that is not the HY310's SC7A20, the throw
 # ratio of other optics. Unset: the tool's defaults.
@@ -394,6 +418,7 @@ check_sources() {
 		{ warn "missing: h713-lamp or h713-lamp.service in $H713_LAMP_SRC"; errors=1; }
 	if [[ -n "$H713_BOARD" ]] && ! board_features >/dev/null; then errors=1; fi
 	if [[ -n "$H713_BOARD" ]] && ! board_hostname >/dev/null; then errors=1; fi
+	if [[ -n "$H713_BOARD" ]] && ! board_hostname_pretty >/dev/null; then errors=1; fi
 	if [[ -n "$H713_BOARD" ]] && ! board_volume_curve >/dev/null; then errors=1; fi
 	if [[ -n "$H713_BOARD" ]] && ! board_volume_offset >/dev/null; then errors=1; fi
 	if [[ -n "$H713_BOARD" ]] && ! board_focus >/dev/null; then errors=1; fi
@@ -771,6 +796,11 @@ if [[ -n "$H713_BOARD" ]]; then
 	printf '%s\n' "$NAME" > "$TREE/etc/hostname"
 	sed -i "s/^127\.0\.1\.1[[:space:]].*/127.0.1.1\t$NAME/" "$TREE/etc/hosts"
 	info "/etc/hostname, /etc/hosts: $NAME"
+	PRETTY=$(board_hostname_pretty) || die "boards/$H713_BOARD: HOSTNAME_PRETTY not usable (see above)"
+	if [[ -n "$PRETTY" ]]; then
+		set_pretty_hostname "$TREE" "$PRETTY"
+		info "/etc/machine-info: PRETTY_HOSTNAME=\"$PRETTY\" (what bluez and other devices call it)"
+	fi
 fi
 info "/usr/local/bin/h713-features, h713-features.service enabled"
 
