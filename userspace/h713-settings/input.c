@@ -49,7 +49,7 @@ static bool read_line(const char *path, char *out, size_t n)
 	return out[0] != '\0';
 }
 
-/* the event nodes of the stock remote, by the sysfs the way h713-keys finds them */
+/* the event nodes of the stock remote and of h713-pad's keyboard, by the sysfs the way h713-keys finds them */
 static void discover(void)
 {
 	const char *sys = getenv("H713_SETTINGS_SYS");
@@ -60,7 +60,7 @@ static void discover(void)
 	snprintf(base, sizeof(base), "%s/class/input", sys && *sys ? sys : "/sys");
 	d = opendir(base);
 	while (d && (e = readdir(d)) && nfd < MAXDEV) {
-		bool ble, ir;
+		bool ble, ir, pad;
 
 		if (strncmp(e->d_name, "event", 5))
 			continue;
@@ -72,7 +72,8 @@ static void discover(void)
 		read_line(p, name, sizeof(name));
 		ble = !strcmp(vendor, "1d5a") && !strcmp(product, "c081");
 		ir = !strcmp(name, "sunxi-ir");
-		if (!ble && !ir)
+		pad = !strcmp(name, "h713-pad");		/* h713-pad's virtual keyboard: a gamepad's buttons as keys */
+		if (!ble && !ir && !pad)
 			continue;
 		snprintf(p, sizeof(p), "%s/%s", getenv("H713_SETTINGS_DEV") ? getenv("H713_SETTINGS_DEV") : "/dev/input", e->d_name);
 		if ((fd[nfd] = open(p, O_RDONLY | O_NONBLOCK | O_CLOEXEC)) >= 0)

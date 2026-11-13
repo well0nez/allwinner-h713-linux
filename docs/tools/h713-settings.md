@@ -47,7 +47,7 @@ remote: when h713-osd cannot show it (no signal, not running) it does not open -
 A row that changed is drawn alone and only its rectangle is shown.
 
 **The remote.** The launcher starts its entries detached and lets go of the remote's devices, so the page opens them
-itself - the Bluetooth remote (`1d5a:c081`) and the IR receiver (`sunxi-ir`), as h713-keys finds them - and holds them
+itself - the Bluetooth remote (`1d5a:c081`), the IR receiver (`sunxi-ir`) and the virtual keyboard of [h713-pad](h713-pad.md) (`h713-pad`), as h713-keys finds them - and holds them
 alone (`EVIOCGRAB`) while it is open: Kodi under cage gets nothing from the navigation. h713-keys and h713-power see nothing
 meanwhile, so the keys that matter are done here: volume (`volume_step` of `keys.conf`; louder and quieter lift a mute),
 mute and the focus keys by the same commands as the rows, and a Power press goes to h713-power as the datagram h713-keys

@@ -307,6 +307,13 @@ class KeysTest(unittest.TestCase):
         self.run_once()
         self.assertFalse(os.path.exists(self.focus_log))
 
+    def test_the_gamepad_keyboard_is_read_like_the_remote(self):
+        self.device(3, name="h713-pad", ids=("0006", "1209"))          # h713-pad's virtual keyboard
+        self.press("f4", dev=3)
+        self.run_once()
+        with open(self.focus_log) as f:
+            self.assertEqual(f.read().split(), ["up", "20"])
+
     def test_ir_receiver_is_read(self):
         self.press("up", dev=0)
         self.run_once()

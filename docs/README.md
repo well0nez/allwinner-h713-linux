@@ -41,7 +41,7 @@ Every page under `docs/`, so none is reachable only from inside another one. The
 [Wi-Fi and Bluetooth](subsystems/wifi.md) · [focus motor](subsystems/focus-motor.md) · [board manager](subsystems/board-mgr.md) ·
 [crypto engine](subsystems/crypto-engine.md) · [HDCP](subsystems/hdcp.md) · [eMMC layout](subsystems/emmc-layout.md)
 
-**Tools on the device:** [h713-tv](tools/h713-tv.md) · [h713-keys](tools/h713-keys.md) · [h713-osd](tools/h713-osd.md) ·
+**Tools on the device:** [h713-tv](tools/h713-tv.md) · [h713-keys](tools/h713-keys.md) · [h713-pad](tools/h713-pad.md) · [h713-osd](tools/h713-osd.md) ·
 [h713-settings](tools/h713-settings.md) · [h713-power](tools/h713-power.md) · [h713-desktop](tools/h713-desktop.md) ·
 [h713-warp](tools/h713-warp.md) · [h713-keystone](tools/h713-keystone.md) · [h713-focus](tools/h713-focus.md) ·
 [h713-autofocus](tools/h713-autofocus.md) · [h713-cam](tools/h713-cam.md) · [h713-panel](tools/h713-panel.md) ·

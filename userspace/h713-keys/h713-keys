@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """h713-keys - the stock remote's keys: volume, mute, focus, the HDMI input and the launcher, over Bluetooth and IR.
 
-Reads only the stock remote - the Bluetooth LE remote (1d5a:c081, kernel 0169) and the IR receiver
-(sunxi-ir with the keymap rc-h713-fd02, kernel 0254) - never a keyboard that happens to have F4 or F5.
+Reads only the stock remote - the Bluetooth LE remote (1d5a:c081, kernel 0169), the IR receiver
+(sunxi-ir with the keymap rc-h713-fd02, kernel 0254) and h713-pad's virtual keyboard (a gamepad's buttons as keys) - never a
+keyboard that happens to have F4 or F5.
 No EVIOCGRAB, except while the launcher is open (Home): then Kodi gets no key. h713-power reads KEY_POWER from the
 same devices and stays the one that powers off; a Power press with the launcher open is handed on to it.
 A held key repeats on the Bluetooth remote as on the IR receiver (500 ms, then every 125 ms): the input core's
@@ -53,6 +54,7 @@ EVENT = struct.Struct("qqHHi")              # struct input_event on a 64-bit ker
 EV_KEY = 1
 REMOTE_ID = ("1d5a", "c081")                 # the Bluetooth LE remote
 IR_NAME = "sunxi-ir"                         # the IR receiver's input device
+PAD_NAME = "h713-pad"                        # h713-pad's virtual keyboard: a gamepad's buttons as keys
 
 CODES = {"KEY_MUTE": 113, "KEY_VOLUMEDOWN": 114, "KEY_VOLUMEUP": 115, "KEY_F4": 62, "KEY_F5": 63,
          "KEY_RECORD": 167, "KEY_POWER": 116, "KEY_HOMEPAGE": 172, "KEY_MENU": 139, "KEY_BACK": 158,
@@ -343,12 +345,12 @@ def repeat_like_ir(fd):
 
 
 def remote_devices():
-    """The event nodes of the stock remote: the Bluetooth remote by its ids, the IR receiver by name."""
+    """The event nodes of the stock remote: the Bluetooth remote by its ids, the IR receiver and h713-pad's keyboard by name."""
     found = []
     for d in sorted(glob.glob(path("sys/class/input/event*"))):
         dev = os.path.join(d, "device")
         ids = (read(os.path.join(dev, "id/vendor")), read(os.path.join(dev, "id/product")))
-        if ids == REMOTE_ID or read(os.path.join(dev, "name")) == IR_NAME:
+        if ids == REMOTE_ID or read(os.path.join(dev, "name")) in (IR_NAME, PAD_NAME):
             found.append(path("dev/input", os.path.basename(d)))
     return found
 

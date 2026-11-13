@@ -119,6 +119,8 @@ CONFIG_INPUT_TOUCHSCREEN=y
 CONFIG_TOUCHSCREEN_SUN4I=y
 CONFIG_INPUT_MISC=y
 CONFIG_INPUT_AXP20X_PEK=y
+# /dev/uinput: h713-pad makes a virtual keyboard of a gamepad's buttons (docs/tools/h713-pad.md)
+CONFIG_INPUT_UINPUT=y
 CONFIG_SERIO_SUN4I_PS2=y
 # CONFIG_LEGACY_PTYS is not set
 CONFIG_SERIAL_8250=y

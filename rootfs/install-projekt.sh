@@ -32,6 +32,7 @@
 #       (h713-mode everywhere, the two sleep units with --standby)
 #   5i. h713-keys + unit (enabled) + keys.conf - the stock remote's keys (volume, mute, focus) -
 #       and h713-osd (cross-built) + unit (enabled) + osd.conf - the overlays over the picture
+#   5i2. h713-pad + unit (enabled) + pad.conf - a gamepad as a keyboard (uinput) for the launcher, the settings page and Kodi
 #   5j. h713-cpufreq + unit (enabled) - schedutil's rate limit and the GPU's interrupt threads
 #       out of the real-time class, once per boot (replaces the tmpfiles line of 11.10.)
 #   5k. h713-lamp + unit (enabled) - the lamp mode kept in /etc/h713/lamp.conf, set at boot;
@@ -77,6 +78,7 @@ H713_OSD_BIN=${H713_OSD_BIN:-$H713_OSD_SRC/h713-osd.aarch64-linux-gnu}
 H713_SETTINGS_SRC=${H713_SETTINGS_SRC:-$PROJECT_ROOT/userspace/h713-settings}
 H713_SETTINGS_BIN=${H713_SETTINGS_BIN:-$H713_SETTINGS_SRC/h713-settings.aarch64-linux-gnu}
 H713_CPUFREQ_SRC=${H713_CPUFREQ_SRC:-$PROJECT_ROOT/userspace/h713-cpufreq}
+H713_PAD_SRC=${H713_PAD_SRC:-$PROJECT_ROOT/userspace/h713-pad}
 H713_LAMP_SRC=${H713_LAMP_SRC:-$PROJECT_ROOT/userspace/h713-lamp}
 # crust, built by release/build-all.sh from crust-h713/ - a build product of ours, not a vendor file,
 # so it is not in FORBIDDEN_NAMES. The name is the board's: the rootfs can be built without a board,
@@ -397,6 +399,8 @@ check_sources() {
 		{ warn "missing: h713-features or h713-features.service in $H713_FEATURES_SRC"; errors=1; }
 	[[ -x "$H713_CPUFREQ_SRC/h713-cpufreq" && -f "$H713_CPUFREQ_SRC/h713-cpufreq.service" ]] || \
 		{ warn "missing: h713-cpufreq or h713-cpufreq.service in $H713_CPUFREQ_SRC"; errors=1; }
+	[[ -x "$H713_PAD_SRC/h713-pad" && -f "$H713_PAD_SRC/h713-pad.service" && -f "$H713_PAD_SRC/pad.conf" ]] || \
+		{ warn "missing: h713-pad, h713-pad.service or pad.conf in $H713_PAD_SRC"; errors=1; }
 	[[ -x "$H713_LAMP_SRC/h713-lamp" && -f "$H713_LAMP_SRC/h713-lamp.service" ]] || \
 		{ warn "missing: h713-lamp or h713-lamp.service in $H713_LAMP_SRC"; errors=1; }
 	if [[ -n "$H713_BOARD" ]] && ! board_features >/dev/null; then errors=1; fi
@@ -522,6 +526,8 @@ if ((DRY_RUN)); then
        README.md of both -> /usr/local/share/doc/h713-keys/, /usr/local/share/doc/h713-osd/
        ${H713_SETTINGS_BIN#"$PROJECT_ROOT"/} -> /usr/local/bin/h713-settings (the settings page, started by the launcher's
            entry launcher.d/50-settings.conf of the desktop profile), README.md -> /usr/local/share/doc/h713-settings/
+    5i2. h713-pad
+       h713-pad -> /usr/local/sbin/, h713-pad.service enabled, pad.conf -> /etc/h713/ (a gamepad as a keyboard)
     5j. h713-cpufreq
        h713-cpufreq -> /usr/local/sbin/, h713-cpufreq.service enabled (rate limit 20 ms, GPU
        interrupt threads SCHED_OTHER - the table in the script)
@@ -870,6 +876,14 @@ info "/usr/local/sbin/h713-keys and h713-osd, both units enabled, /etc/h713/keys
 install -m 0755 "$H713_SETTINGS_BIN" "$TREE/usr/local/bin/h713-settings"
 install -D -m 0644 "$H713_SETTINGS_SRC/README.md" "$TREE/usr/local/share/doc/h713-settings/README.md"
 info "/usr/local/bin/h713-settings (the settings page; the launcher entry is the desktop profile's)"
+
+# --- 5i2. h713-pad: a gamepad as a keyboard (uinput); the launcher, the settings page and Kodi read the keyboard ---
+say "h713-pad"
+install -m 0755 "$H713_PAD_SRC/h713-pad" "$TREE/usr/local/sbin/h713-pad"
+install -m 0644 "$H713_PAD_SRC/h713-pad.service" "$TREE/etc/systemd/system/h713-pad.service"
+ln -sfn ../h713-pad.service "$TREE/etc/systemd/system/multi-user.target.wants/h713-pad.service"
+[[ -f "$TREE/etc/h713/pad.conf" ]] || install -D -m 0644 "$H713_PAD_SRC/pad.conf" "$TREE/etc/h713/pad.conf"
+info "/usr/local/sbin/h713-pad, h713-pad.service enabled, /etc/h713/pad.conf"
 
 # --- 5j. h713-cpufreq: the CPU clock under the warp's load ---------------------
 say "h713-cpufreq"

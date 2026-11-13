@@ -139,8 +139,8 @@ rule not have run); h713-power took `KEY_ENTER` for OK already. `udevadm trigger
 ## Why it reads only the remote
 
 A keyboard on the USB port has F4, F5 and volume keys too, and someone typing in the console should not
-move the focus motor. The daemon opens only the BLE remote (ids `1d5a:c081`) and the IR receiver (input
-name `sunxi-ir`), and finds a remote that connects later at its next look, every 5 s. It does not grab the
+move the focus motor. The daemon opens only the BLE remote (ids `1d5a:c081`), the IR receiver (input
+name `sunxi-ir`) and the virtual keyboard of [h713-pad](h713-pad.md) (input name `h713-pad`: a gamepad's buttons as keys), and finds a remote that connects later at its next look, every 5 s. It does not grab the
 devices except while the launcher is open: the power key on the same nodes stays with logind or `h713-power`.
 
 A held key repeats the same way over both: the IR receiver repeats after 500 ms every 125 ms (rc-core), and the
