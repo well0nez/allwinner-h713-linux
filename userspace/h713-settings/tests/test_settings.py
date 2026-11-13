@@ -500,6 +500,23 @@ class Base(unittest.TestCase):
 
 
 class Picture(Base):
+    def test_left_goes_back_to_the_areas_where_it_has_no_other_use(self):
+        # Right takes the focus into the rows; Left undoes it on a row it does nothing on (an info row, an action, a choice), but it still
+        # changes a switch or a slider
+        b = self.box().start("Wi-Fi")
+        b.keys("right")                                            # into the rows (all of Wi-Fi's are information)
+        self.assertIn("focus rows", b.dump())
+        b.keys("left")
+        self.assertIn("focus areas", b.dump())
+        b.finish()
+        b = self.box().start("Sound")
+        b.keys("right")
+        self.assertIn("focus rows", b.dump())
+        b.keys("left")                                             # the first Sound row is the volume slider: Left lowers it, the focus stays
+        d = b.dump()
+        self.assertIn("focus rows", d)
+        b.finish()
+
     def test_rows_come_from_the_tools(self):
         b = self.box().start("Picture")
         d = b.dump()
