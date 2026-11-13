@@ -240,6 +240,38 @@ board_focus() {
 	printf '%s %s' "$h" "$s"
 }
 
+# LAUNCHER_KEYS of boards/$H713_BOARD (variant.env over board.env): the kernel key names that open and close the launcher (keys.conf
+# launcher_keys, default KEY_HOMEPAGE). Unset: the file keeps its default. Only keys that open the launcher and have no other meaning:
+# KEY_HOMEPAGE and the names h713-settings knows as launcher keys (its launcher_keys_load, all of them in h713-keys' CODES table); a
+# key with a meaning of its own (power, volume, the arrows) would lose it, and a name h713-keys does not know makes it reject the
+# whole line. Anything else stops the build.
+board_launcher_keys() {
+	local env="$PROJECT_ROOT/boards/$H713_BOARD/board.env" got word
+	local allowed=" KEY_HOMEPAGE KEY_RECORD KEY_MENU KEY_F3 KEY_F6 KEY_SEARCH KEY_VOICECOMMAND KEY_MICMUTE "
+	got=$( set +u; . "$env" >/dev/null 2>&1 || exit 1
+		[[ -z "$H713_VARIANT" ]] || . "${env%/board.env}/variants/$H713_VARIANT/variant.env" >/dev/null 2>&1 || exit 1
+		printf '%s' "${LAUNCHER_KEYS:-}" ) || { warn "boards/$H713_BOARD: board.env not sourceable"; return 1; }
+	for word in $got; do
+		[[ "$word" =~ ^KEY_[A-Z0-9_]+$ ]] || \
+			{ warn "boards/$H713_BOARD: LAUNCHER_KEYS '$word' is not a kernel key name like KEY_RECORD"; return 1; }
+		[[ "$allowed" == *" $word "* ]] || \
+			{ warn "boards/$H713_BOARD: LAUNCHER_KEYS '$word' is not a key that can open the launcher (one of:$allowed)"; return 1; }
+	done
+	printf '%s' "$got"
+}
+
+# launcher_keys into the tree's keys.conf. A launcher that Home does not open leaves Home to Kodi (its Home screen), so Kodi's keymap
+# that sends Home to nothing (h713-home.xml, which only the launcher's Home needs) is taken out of the tree then.
+set_launcher_keys() {
+	local tree="$1" keys="$2" conf="$1/etc/h713/keys.conf"
+	grep -q '^launcher_keys *=' "$conf" || return 1
+	sed -i "s/^launcher_keys *=.*/launcher_keys = $keys/" "$conf"
+	case " $keys " in
+	*" KEY_HOMEPAGE "*) ;;
+	*) rm -f -- "$tree/var/lib/h713-kodi/.kodi/userdata/keymaps/h713-home.xml" ;;
+	esac
+}
+
 # /etc/h713/keystone.conf as the image carries it: the tool's defaults with the board's KEYSTONE over
 # them. A key the tool does not have, or a value it cannot read, stops the build.
 keystone_conf() {
@@ -372,6 +404,7 @@ check_sources() {
 	if [[ -n "$H713_BOARD" ]] && ! board_volume_curve >/dev/null; then errors=1; fi
 	if [[ -n "$H713_BOARD" ]] && ! board_focus >/dev/null; then errors=1; fi
 	if [[ -x "$H713_KS_SRC/h713-keystone" ]] && ! keystone_conf >/dev/null; then errors=1; fi
+	if [[ -n "$H713_BOARD" ]] && ! board_launcher_keys >/dev/null; then errors=1; fi
 	if [[ -n "$H713_CRUST_BIN" ]]; then
 		[[ -f "$H713_CRUST_BIN" && -n "$H713_BOARD" ]] || \
 			{ warn "H713_CRUST_BIN=$H713_CRUST_BIN: missing, or no H713_BOARD to name it after"; errors=1; }
@@ -818,6 +851,13 @@ if [[ -n "$H713_BOARD" ]]; then
 			"# motor at probe; its end switch is not proven on this board. Remove the file to home again." \
 			"options hy310_focus_motor homing=0" > "$TREE/etc/modprobe.d/h713-focus.conf"
 		info "/etc/modprobe.d/h713-focus.conf: homing=0 (board $H713_BOARD)"
+	fi
+fi
+if [[ -n "$H713_BOARD" ]]; then
+	LK=$(board_launcher_keys) || die "boards/$H713_BOARD: LAUNCHER_KEYS not usable (see above)"
+	if [[ -n "$LK" ]]; then
+		set_launcher_keys "$TREE" "$LK" || die "/etc/h713/keys.conf has no launcher_keys line"
+		info "keys.conf: launcher_keys = $LK (board $H713_BOARD)"
 	fi
 fi
 install -D -m 0644 "$H713_KEYS_SRC/README.md" "$TREE/usr/local/share/doc/h713-keys/README.md"
