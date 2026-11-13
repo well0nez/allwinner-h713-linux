@@ -84,6 +84,7 @@ printf '[Unit]\nJobTimeoutSec=5s\n' > "$ROOT/etc/systemd/system/dev-disk-by\x2dp
 say "hy310-keys device wait: 5 s"
 
 # 5. the remote
+# (The input switch as KEY_RECORD comes with the image: the board's IR_KEYS, etc/udev/rules.d/71-h713-ir-keys.rules.)
 # This unit's remote is infrared. h713-remote-pair watches for the stock BLE remote and scans for it for ever while none is bonded; that
 # scan takes radio time from Bluetooth audio and from the Wi-Fi next to it (one chip, one antenna), so it is not enabled here.
 rm -f -- "${ROOT:?}/etc/systemd/system/multi-user.target.wants/h713-remote-pair.service"
