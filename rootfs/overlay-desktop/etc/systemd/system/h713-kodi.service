@@ -81,6 +81,9 @@ Environment=WAYLAND_DISPLAY=/run/h713-warp/wayland
 Environment=WLR_BACKENDS=wayland,libinput
 Environment=WLR_RENDER_DRM_DEVICE=/dev/dri/by-path/platform-1800000.gpu-render
 Environment=WLR_RENDERER=gles2
+# How fast a held key repeats: cage hard-codes 25 a second after 600 ms, h713-repeat stands in front of that one call and takes the numbers
+# from /etc/h713/keys.conf (repeat_rate, repeat_delay; docs/tools/h713-repeat.md). A library that is not there is skipped by the loader.
+Environment=LD_PRELOAD=/usr/local/lib/h713/libh713-repeat.so
 ExecStartPre=/bin/mkdir -p /tmp/h713-kodi
 ExecStartPre=+/usr/local/sbin/h713-kodi-switch source
 ExecStart=/usr/bin/cage -- /usr/bin/kodi-standalone --windowing=wayland

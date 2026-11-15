@@ -98,6 +98,7 @@ SIGNAL_RECHECK_S = 1.0                      # how often an open launcher asks h7
 FALLBACK = object()                         # select: the entry that is `fallback` (HDMI input)
 SHOWN = {}                                  # command -> (time, answer) of check()
 REPEAT = (500, 125)                         # ms: rc-core's, what the IR receiver repeats with (read 11.10., G-EU)
+REPEAT_LIMITS = {"repeat_delay": (100, 2000), "repeat_rate": (0, 100)}   # (smallest, largest): read by h713-repeat and h713-pad, not here
 LIMITS = {"volume_step": 20, "focus_steps": 100}      # the largest value keys.conf may set
 DEFAULTS = {"volume_step": "5", "focus_steps": "20", "input_keys": "", "launcher_keys": "KEY_HOMEPAGE", "on_start": "launcher"}   # no input key until one is chosen
 
@@ -144,6 +145,8 @@ class Config:
                 continue
             key, _, value = (x.strip() for x in line.partition("="))
             if key in LIMITS and value.isdigit() and 1 <= int(value) <= LIMITS[key]:
+                values[key] = value
+            elif key in REPEAT_LIMITS and value.isdigit() and REPEAT_LIMITS[key][0] <= int(value) <= REPEAT_LIMITS[key][1]:
                 values[key] = value
             elif key == "input_keys" and all(w in CODES for w in value.split()):
                 values[key] = value

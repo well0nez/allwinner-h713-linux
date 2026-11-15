@@ -77,6 +77,8 @@ H713_OSD_SRC=${H713_OSD_SRC:-$PROJECT_ROOT/userspace/h713-osd}
 H713_OSD_BIN=${H713_OSD_BIN:-$H713_OSD_SRC/h713-osd.aarch64-linux-gnu}
 H713_SETTINGS_SRC=${H713_SETTINGS_SRC:-$PROJECT_ROOT/userspace/h713-settings}
 H713_SETTINGS_BIN=${H713_SETTINGS_BIN:-$H713_SETTINGS_SRC/h713-settings.aarch64-linux-gnu}
+H713_REPEAT_SRC=${H713_REPEAT_SRC:-$PROJECT_ROOT/userspace/h713-repeat}
+H713_REPEAT_SO=${H713_REPEAT_SO:-$H713_REPEAT_SRC/libh713-repeat.aarch64-linux-gnu.so}
 H713_CPUFREQ_SRC=${H713_CPUFREQ_SRC:-$PROJECT_ROOT/userspace/h713-cpufreq}
 H713_PAD_SRC=${H713_PAD_SRC:-$PROJECT_ROOT/userspace/h713-pad}
 H713_LAMP_SRC=${H713_LAMP_SRC:-$PROJECT_ROOT/userspace/h713-lamp}
@@ -306,6 +308,38 @@ for name, default, _ in m.DEFAULTS:
 PY
 }
 
+# REPEAT_DELAY_MS and REPEAT_RATE of boards/$H713_BOARD (variant.env over board.env), as "DELAY RATE" with "-" for unset: how a held key
+# repeats in Kodi (keys.conf repeat_delay, 100..2000 ms, and repeat_rate, 0..100 a second; docs/tools/h713-repeat.md). Unset: the file keeps
+# cage's own 600 ms and 25 a second. A value out of range, or not a number, stops the build.
+board_repeat() {
+	local env="$PROJECT_ROOT/boards/$H713_BOARD/board.env" got d r
+	got=$( set +u; . "$env" >/dev/null 2>&1 || exit 1
+		[[ -z "$H713_VARIANT" ]] || . "${env%/board.env}/variants/$H713_VARIANT/variant.env" >/dev/null 2>&1 || exit 1
+		printf '%s %s' "${REPEAT_DELAY_MS:--}" "${REPEAT_RATE:--}" ) || { warn "boards/$H713_BOARD: board.env not sourceable"; return 1; }
+	read -r d r <<< "$got"
+	# 10#: a value with a leading zero is a decimal number here, not an octal one (and 08 is no error of the arithmetic)
+	[[ "$d" == - ]] || { [[ "$d" =~ ^[0-9]{1,4}$ ]] && ((10#$d >= 100 && 10#$d <= 2000)); } || \
+		{ warn "boards/$H713_BOARD: REPEAT_DELAY_MS '$d' is not 100..2000"; return 1; }
+	[[ "$r" == - ]] || { [[ "$r" =~ ^[0-9]{1,3}$ ]] && ((10#$r <= 100)); } || \
+		{ warn "boards/$H713_BOARD: REPEAT_RATE '$r' is not 0..100"; return 1; }
+	[[ "$d" == - ]] || d=$((10#$d))
+	[[ "$r" == - ]] || r=$((10#$r))
+	printf '%s %s' "$d" "$r"
+}
+
+# repeat_delay and repeat_rate into the tree's keys.conf ("-" leaves a line as it is)
+set_key_repeat() {
+	local conf="$1/etc/h713/keys.conf" delay="$2" rate="$3"
+	if [[ "$delay" != - ]]; then
+		grep -q '^repeat_delay *=' "$conf" || return 1
+		sed -i "s/^repeat_delay *=.*/repeat_delay = $delay/" "$conf"
+	fi
+	if [[ "$rate" != - ]]; then
+		grep -q '^repeat_rate *=' "$conf" || return 1
+		sed -i "s/^repeat_rate *=.*/repeat_rate = $rate/" "$conf"
+	fi
+}
+
 # ---------------------------------------------------------------------------
 # Check the sources
 # ---------------------------------------------------------------------------
@@ -353,6 +387,18 @@ check_sources() {
 	else
 		warn "h713-settings is missing: $H713_SETTINGS_BIN"
 		info "cross-build it:  make -C ${H713_SETTINGS_SRC#"$PROJECT_ROOT"/} cross SYSROOT=..."
+		errors=1
+	fi
+	if [[ -f "$H713_REPEAT_SO" ]]; then
+		local rkind; rkind=$(file -b "$H713_REPEAT_SO" 2>/dev/null || echo '?')
+		case "$rkind" in
+		*aarch64*|*ARM\ aarch64*) : ;;
+		'?') warn "file(1) is missing -- the architecture of libh713-repeat is unchecked" ;;
+		*) warn "libh713-repeat is NOT aarch64: $rkind"; errors=1 ;;
+		esac
+	else
+		warn "libh713-repeat is missing: $H713_REPEAT_SO"
+		info "cross-build it:  make -C ${H713_REPEAT_SRC#"$PROJECT_ROOT"/} cross SYSROOT=..."
 		errors=1
 	fi
 	for f in "$H713_OSD_SRC/h713-osd.service" "$H713_OSD_SRC/osd.conf" "$H713_OSD_SRC/README.md" \
@@ -416,6 +462,7 @@ check_sources() {
 	if ((H713_STANDBY)); then
 		[[ -n "$H713_CRUST_BIN" ]] || { warn "H713_STANDBY=1 without H713_CRUST_BIN: no standby without crust"; errors=1; }
 	fi
+	if [[ -n "$H713_BOARD" ]] && ! board_repeat >/dev/null; then errors=1; fi
 	[[ -x "$H713_POWER_SRC/h713-power" && -f "$H713_POWER_SRC/h713-power.service" && -f "$H713_POWER_SRC/power.conf" ]] || \
 		{ warn "missing: h713-power, h713-power.service or power.conf in $H713_POWER_SRC"; errors=1; }
 	[[ -x "$H713_POWER_SRC/h713-mips-restart" ]] || \
@@ -842,6 +889,15 @@ install -m 0644 "$H713_KEYS_SRC/h713-keys.service" "$TREE/etc/systemd/system/h71
 install -D -m 0644 "$H713_KEYS_SRC/70-h713-remote.rules" "$TREE/etc/udev/rules.d/70-h713-remote.rules"   # OK and Menu to codes a client gets
 ln -sfn ../h713-keys.service "$TREE/etc/systemd/system/multi-user.target.wants/h713-keys.service"
 [[ -f "$TREE/etc/h713/keys.conf" ]] || install -m 0644 "$H713_KEYS_SRC/keys.conf" "$TREE/etc/h713/keys.conf"
+# the board's key repeat (board.env REPEAT_DELAY_MS, REPEAT_RATE): what h713-repeat and h713-pad read
+if [[ -n "$H713_BOARD" ]]; then
+	BR=$(board_repeat) || die "boards/$H713_BOARD: REPEAT_DELAY_MS/REPEAT_RATE not usable (see above)"
+	read -r RD RR <<< "$BR"
+	if [[ "$RD" != - || "$RR" != - ]]; then
+		set_key_repeat "$TREE" "$RD" "$RR" || die "/etc/h713/keys.conf has no repeat_delay or repeat_rate line"
+		info "keys.conf: repeat_delay = $RD, repeat_rate = $RR (board $H713_BOARD; - is unchanged)"
+	fi
+fi
 # the board's focus (board.env FOCUS_STEPS, FOCUS_HOMING): one press's travel, and no reference run at probe
 if [[ -n "$H713_BOARD" ]]; then
 	BF=$(board_focus) || die "boards/$H713_BOARD: FOCUS_HOMING/FOCUS_STEPS not usable (see above)"
@@ -876,6 +932,9 @@ info "/usr/local/sbin/h713-keys and h713-osd, both units enabled, /etc/h713/keys
 install -m 0755 "$H713_SETTINGS_BIN" "$TREE/usr/local/bin/h713-settings"
 install -D -m 0644 "$H713_SETTINGS_SRC/README.md" "$TREE/usr/local/share/doc/h713-settings/README.md"
 info "/usr/local/bin/h713-settings (the settings page; the launcher entry is the desktop profile's)"
+# the key repeat of Kodi's compositor (docs/tools/h713-repeat.md): loaded into cage by h713-kodi.service, which the desktop profile has
+install -D -m 0644 "$H713_REPEAT_SO" "$TREE/usr/local/lib/h713/libh713-repeat.so"
+info "/usr/local/lib/h713/libh713-repeat.so (cage's key repeat from /etc/h713/keys.conf)"
 
 # --- 5i2. h713-pad: a gamepad as a keyboard (uinput); the launcher, the settings page and Kodi read the keyboard ---
 say "h713-pad"

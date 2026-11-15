@@ -365,6 +365,18 @@ class KeysTest(unittest.TestCase):
         self.run_once()
         self.assertEqual(self.tv.volume, 55)
 
+    def test_repeat_lines_are_known_and_checked(self):
+        # read by h713-repeat (cage) and h713-pad, but keys.conf is one file: no "ignored" warning for them, and a value out of range is one
+        with open(os.path.join(self.root, "etc/h713/keys.conf"), "w") as f:
+            f.write("repeat_delay = 500\nrepeat_rate = 15\n")
+        v = self.mod.Config().values
+        self.assertEqual((v["repeat_delay"], v["repeat_rate"]), ("500", "15"))
+        with open(os.path.join(self.root, "etc/h713/keys.conf"), "w") as f:
+            f.write("repeat_delay = 50\nrepeat_rate = 101\n")
+        v = self.mod.Config().values
+        self.assertNotIn("repeat_delay", v)                                          # not valid: not taken (the file's readers use their own defaults)
+        self.assertNotIn("repeat_rate", v)
+
     def test_power_is_left_to_h713_power(self):
         self.press("power")
         self.run_once()
