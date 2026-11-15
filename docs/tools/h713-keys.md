@@ -143,6 +143,8 @@ move the focus motor. The daemon opens only the BLE remote (ids `1d5a:c081`), th
 name `sunxi-ir`) and the virtual keyboard of [h713-pad](h713-pad.md) (input name `h713-pad`: a gamepad's buttons as keys), and finds a remote that connects later at its next look, every 5 s. It does not grab the
 devices except while the launcher is open: the power key on the same nodes stays with logind or `h713-power`.
 
+One exception, for a keyboard (any other device with Esc, Enter, A and Up in its key bitmap, USB or Bluetooth) and only while the launcher is open: it is held with the remote, so Kodi gets nothing from it, and its Up and Down move the selection, Enter, keypad Enter, OK or Select (a phone's remote mode sends Select) starts the entry, and Esc, Backspace, Home, Back or the home-page key close the launcher. It has no volume, focus or Power keys there, and it cannot open the launcher: with the launcher closed it is Kodi's alone. The other nodes of the same device (the same Bluetooth address: a phone's media keys and pointer) are held with it, since Kodi would act on their keys. A keyboard that cannot be held is logged and leaves the launcher open.
+
 A held key repeats the same way over both: the IR receiver repeats after 500 ms every 125 ms (rc-core), and the
 daemon gives the Bluetooth remote those values when it opens it (`EVIOCSREP`; the journal line "listening on ...,
 repeat 500/125 ms as over IR"). Left at the input core's 250/33 ms, a held volume key ran from 100 to 15 in 1.6 s

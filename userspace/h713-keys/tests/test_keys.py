@@ -21,7 +21,7 @@ PROG = os.path.join(HERE, "..", "h713-keys")
 EVENT = struct.Struct("qqHHi")
 KEY = {"up": 115, "down": 114, "mute": 113, "f4": 62, "f5": 63, "record": 167, "power": 116, "home": 172, "search": 217,
        "select": 353, "enter": 28, "compose": 127, "nav_up": 103, "nav_down": 108, "ok": 352, "back": 158, "left": 105,
-       "click": 272}
+       "click": 272, "esc": 1, "backspace": 14, "kbd_home": 102}
 
 
 class FakeServer(threading.Thread):
@@ -129,10 +129,25 @@ class KeysTest(unittest.TestCase):
         self.osds.stop()
         self.tmp.cleanup()
 
-    def device(self, n, name, ids):
+    @staticmethod
+    def key_bitmap(keys):
+        bits, words = sum(1 << k for k in keys), []
+        while bits:
+            words.append("%x" % (bits & (2**64 - 1)))
+            bits >>= 64
+        return " ".join(reversed(words)) or "0"
+
+    def keyboard(self):
+        """the "USB keyboard" (event2) has the keys of a keyboard from here on"""
+        with open(os.path.join(self.root, "sys/class/input/event2/device/capabilities/key"), "w") as f:
+            f.write(self.key_bitmap(range(1, 120)))
+
+    def device(self, n, name, ids, keys=(), uniq=""):
+        """keys: the key codes the device has, as sysfs prints them (capabilities/key: longs of 64 bits, the highest first)"""
         d = os.path.join(self.root, "sys/class/input/event%d/device" % n)
         os.makedirs(os.path.join(d, "id"))
-        for f, v in (("name", name), ("id/vendor", ids[0]), ("id/product", ids[1])):
+        os.makedirs(os.path.join(d, "capabilities"))
+        for f, v in (("name", name), ("id/vendor", ids[0]), ("id/product", ids[1]), ("capabilities/key", self.key_bitmap(keys)), ("uniq", uniq)):
             with open(os.path.join(d, f), "w") as fh:
                 fh.write(v + "\n")
         os.makedirs(os.path.join(self.root, "dev/input"), exist_ok=True)
@@ -313,6 +328,37 @@ class KeysTest(unittest.TestCase):
         self.run_once()
         with open(self.focus_log) as f:
             self.assertEqual(f.read().split(), ["up", "20"])
+
+    def test_a_keyboard_is_found_by_its_keys_not_its_name(self):
+        self.keyboard()
+        self.device(3, name="mouse", ids=("046d", "c077"), keys=[272, 273, 274])
+        self.device(4, name="Pro Controller", ids=("057e", "2009"), keys=range(304, 318))
+        self.assertEqual([os.path.basename(p) for p in self.mod.keyboard_devices()], ["event2"])
+        self.assertEqual(sorted(os.path.basename(p) for p in self.mod.remote_devices()), ["event0", "event1"])
+
+    def test_the_other_nodes_of_a_keyboard_are_its_siblings(self):
+        """a phone in keyboard mode is a keyboard, a consumer control and a mouse: three nodes, one Bluetooth address"""
+        with open(os.path.join(self.root, "sys/class/input/event2/device/uniq"), "w") as f:
+            f.write("aa:bb:cc:dd:ee:01\n")
+        self.keyboard()
+        self.device(3, name="phone Consumer Control", ids=("0046", "1200"), keys=[113, 114, 115], uniq="aa:bb:cc:dd:ee:01")
+        self.device(4, name="phone Mouse", ids=("0046", "1200"), keys=[272], uniq="aa:bb:cc:dd:ee:01")
+        self.device(5, name="another mouse", ids=("046d", "c077"), keys=[272], uniq="11:22:33:44:55:66")
+        self.device(6, name="gpio-keys", ids=("0019", "0001"), keys=[116])                         # no address: not a sibling of anything
+        self.assertEqual([os.path.basename(p) for p in self.mod.keyboard_devices()], ["event2", "event3", "event4"])
+
+    def test_the_siblings_are_held_with_the_keyboard_and_their_keys_are_not_the_launchers(self):
+        self.keyboard()
+        with open(os.path.join(self.root, "sys/class/input/event2/device/uniq"), "w") as f:
+            f.write("aa:bb:cc:dd:ee:01\n")
+        self.device(3, name="phone Consumer Control", ids=("0046", "1200"), keys=[113, 114, 115], uniq="aa:bb:cc:dd:ee:01")
+        self.launcher_d()
+        calls = self.grabs()
+        self.keys("home", "back")
+        self.press("up", dev=3)                      # a volume key of the phone's media node: nobody's while the launcher is open
+        self.run_once()
+        self.assertEqual([c for c in calls if c[0] == "event3"], [("event3", True), ("event3", False)])
+        self.assertEqual(self.tv.volume, 50)
 
     def test_ir_receiver_is_read(self):
         self.press("up", dev=0)
@@ -760,6 +806,77 @@ class KeysTest(unittest.TestCase):
             f.write("0")
         self.run_once()
         self.assertTrue(self.osds.lines[0].startswith("launcher 1;Kodi;"), self.osds.lines)
+
+    def test_a_keyboard_moves_and_starts_with_the_launcher_open(self):
+        self.keyboard()
+        self.launcher_d()
+        self.grabs()
+        self.keys("home")
+        self.press("nav_down", dev=2)
+        self.press("enter", dev=2)
+        self.run_once()
+        self.assertEqual([l.split(";")[0] for l in self.osds.lines[:3]], ["launcher 0", "launcher 1", "launcher 1"])
+        self.assertIn("start --no-block h713-kodi.service", self.systemctl_calls())
+
+    def test_a_phones_remote_mode_ok_back_and_home_work_like_a_keyboards(self):
+        """15.11.2026: the phone's consumer-control node sends KEY_SELECT for OK, KEY_BACK, KEY_HOMEPAGE: OK did nothing"""
+        self.keyboard()
+        self.launcher_d()
+        self.grabs()
+        self.keys("home")
+        self.press("nav_down", dev=2)
+        self.press("select", dev=2)
+        self.run_once()
+        self.assertIn("start --no-block h713-kodi.service", self.systemctl_calls())
+        for key in ("back", "home"):
+            self.osds.lines.clear()
+            self.keys("home")
+            self.press(key, dev=2)
+            self.run_once()
+            self.assertEqual([l.split(";")[0] for l in self.osds.lines], ["launcher 0", "launcher close"], key)
+
+    def test_a_keyboard_goes_back_with_escape_backspace_and_home(self):
+        self.keyboard()
+        self.launcher_d()
+        self.grabs()
+        for key in ("esc", "backspace", "kbd_home"):
+            self.osds.lines.clear()
+            self.keys("home")
+            self.press(key, dev=2)
+            self.run_once()
+            self.assertEqual([l.split(";")[0] for l in self.osds.lines], ["launcher 0", "launcher close"], key)
+        self.assertEqual([c for c in self.systemctl_calls() if c.startswith("start")], [])
+
+    def test_a_keyboard_is_kodis_alone_with_the_launcher_closed(self):
+        self.keyboard()
+        self.launcher_d()
+        calls = self.grabs()
+        for key in ("nav_down", "enter", "esc", "up", "f4"):
+            self.press(key, dev=2)
+        self.press("search", dev=1)         # a key of no meaning on the remote ends the round
+        self.run_once()
+        self.assertEqual(self.osds.lines, [])
+        self.assertEqual([c for c in calls if c[1]], [])
+        self.assertEqual(self.tv.volume, 50)
+        self.assertFalse(os.path.exists(self.focus_log))
+
+    def test_a_keyboard_is_held_with_the_remote_and_let_go_with_it(self):
+        self.keyboard()
+        self.launcher_d()
+        calls = self.grabs()
+        self.keys("home", "back")
+        self.run_once()
+        self.assertIn(("event2", True), calls)
+        self.assertEqual([c for c in calls if c[0] == "event2"], [("event2", True), ("event2", False)])
+
+    def test_a_keyboard_that_cannot_be_held_leaves_the_launcher_open(self):
+        self.keyboard()
+        self.launcher_d()
+        self.mod.grab = lambda fd, on: "Device or resource busy" if on and os.readlink("/proc/self/fd/%d" % fd).endswith("event2") else None
+        self.press("search", dev=0)
+        self.keys("home")
+        self.run_once()
+        self.assertNotIn("launcher close", self.osds.lines)
 
     def test_back_and_home_close_without_acting(self):
         self.launcher_d()

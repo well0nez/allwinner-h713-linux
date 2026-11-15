@@ -55,6 +55,8 @@ sends (`/run/h713-power.sock`, `down`) after the remote is given back; h713-powe
 `--idle` seconds (default 120) without a key, and a signal that goes (the page cannot be seen any more). A device that cannot
 be held means no page: a page whose keys Kodi shares is worse than none.
 
+Another keyboard (any device with Esc, Enter, A and Up in its key bitmap) is held while the page is open and moves it: the arrows, Enter, keypad Enter, OK or Select for OK, Esc, Backspace or Back for Back, and Home or the home-page key for Home. Its volume, mute and focus keys are Kodi's, not the page's. The other nodes of the same device (the same Bluetooth address: a phone's media keys and pointer) are held with it and give the page nothing. A keyboard that cannot be held is left out with a line on stderr; the page opens without it. The page looks again every 2 s: a keyboard that connects or pairs again while it is open is held too, and a device that has gone is dropped.
+
 ## The keys
 
 | Key | In the areas | In the rows | In a choice | Adjusting corners |

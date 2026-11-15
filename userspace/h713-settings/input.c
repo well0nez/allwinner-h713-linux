@@ -5,6 +5,8 @@
  * receiver (input name "sunxi-ir") - and holds them alone (EVIOCGRAB) while it is open: Kodi under cage gets no key from the
  * page's navigation, and nothing happens twice. h713-keys and h713-power see nothing meanwhile, so what they would do with
  * the keys that matter is done here: volume, mute and focus by the row's own commands, Power by h713-power's datagram.
+ * Another keyboard (USB, Bluetooth) is held too while the page is open, and moves it: arrows, Enter, Esc or Backspace for Back, Home;
+ * none of the remote's volume, focus or Power keys.
  */
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -17,14 +19,17 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/ioctl.h>
+#include <sys/stat.h>
+#include <time.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 
 #include "settings.h"
 
-#define MAXDEV 6
+#define MAXDEV 10
 
 static int fd[MAXDEV], nfd;
+static bool kbd[MAXDEV];		/* a keyboard, not the remote: it has the arrows, Enter and Back only */
 static bool grabbed;
 static double stamp_ms;		/* the kernel's time (CLOCK_REALTIME) of the key input_key returned last: the key-to-wall measurement starts here */
 
@@ -49,18 +54,127 @@ static bool read_line(const char *path, char *out, size_t n)
 	return out[0] != '\0';
 }
 
-/* the event nodes of the stock remote and of h713-pad's keyboard, by the sysfs the way h713-keys finds them */
+/* true when the device node at `path` is one of the open ones (same device number: a node that was removed and made again, a phone that
+ * paired again, is not - its old descriptor has gone dead and is dropped before a look) */
+static bool is_open(const char *path)
+{
+	struct stat st, o;
+
+	if (stat(path, &st))
+		return false;
+	for (int i = 0; i < nfd; i++)
+		if (!fstat(fd[i], &o) && o.st_rdev == st.st_rdev && S_ISCHR(o.st_mode))
+			return true;
+	return false;
+}
+
+/* a keyboard: Esc, Enter, A and Up in the key bitmap of sysfs (capabilities/key: longs, the highest first - the longs of this machine) */
+static bool has_keys(const char *base, const char *event)
+{
+	static const int need[] = { KEY_ESC, KEY_ENTER, KEY_A, KEY_UP };
+	char p[512], v[512], *save = NULL;
+	unsigned long words[16];
+	size_t n = 0;
+
+	snprintf(p, sizeof(p), "%s/%s/device/capabilities/key", base, event);
+	if (!read_line(p, v, sizeof(v)))
+		return false;
+	for (char *w = strtok_r(v, " ", &save); w && n < 16; w = strtok_r(NULL, " ", &save))
+		words[n++] = strtoul(w, NULL, 16);
+	for (size_t i = 0; i < sizeof(need) / sizeof(need[0]); i++) {
+		size_t word = (size_t)need[i] / (8 * sizeof(unsigned long));
+
+		if (word >= n || !(words[n - 1 - word] >> (need[i] % (8 * sizeof(unsigned long))) & 1))
+			return false;
+	}
+	return true;
+}
+
+static void discover(void);
+
+static bool find_mode;		/* the devices were looked for in the sysfs (not listed by the tests): they are looked for again */
+static long next_scan_ms;
+
+static int scan_interval(void)
+{
+	const char *v = getenv("H713_SETTINGS_SCAN_MS");
+
+	return v && atoi(v) > 0 ? atoi(v) : 2000;
+}
+
+static long mono_ms(void)
+{
+	struct timespec t;
+
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return t.tv_sec * 1000L + t.tv_nsec / 1000000L;
+}
+
+static int hold(int i)
+{
+	return getenv("H713_SETTINGS_NOGRAB") ? 0 : ioctl(fd[i], EVIOCGRAB, 1);	/* (the tests' FIFOs cannot be grabbed) */
+}
+
+static void drop(int i)
+{
+	close(fd[i]);
+	memmove(&fd[i], &fd[i + 1], (size_t)(nfd - i - 1) * sizeof(fd[0]));
+	memmove(&kbd[i], &kbd[i + 1], (size_t)(nfd - i - 1) * sizeof(kbd[0]));
+	nfd--;
+}
+
+/* a device that went away (unplugged, paired again) reports an error and hang-up for ever: close it, or the loop spins on it */
+static void drop_dead(void)
+{
+	for (int i = nfd - 1; i >= 0; i--) {
+		struct pollfd p = { fd[i], 0, 0 };
+
+		if (poll(&p, 1, 0) > 0 && (p.revents & (POLLERR | POLLHUP | POLLNVAL)))
+			drop(i);
+	}
+}
+
+/* the page is open for minutes: a keyboard that connects, or pairs again, meanwhile is held like the others, or Kodi would get its keys */
+static void rescan(void)
+{
+	int old;
+
+	drop_dead();
+	old = nfd;
+	discover();
+	for (int i = nfd - 1; i >= old; i--)
+		if (hold(i)) {
+			fprintf(stderr, "h713-settings: a new %s cannot be held: %s\n", kbd[i] ? "keyboard" : "device", strerror(errno));
+			drop(i);
+		}
+}
+
+/* the event nodes of the stock remote and of h713-pad's keyboard, by the sysfs the way h713-keys finds them, the other keyboards, and the
+ * other nodes of the same device (a phone in keyboard mode has a keyboard, a consumer control and a mouse: one Bluetooth address, `uniq`;
+ * a node without one, the power button, is nobody's sibling) */
 static void discover(void)
 {
 	const char *sys = getenv("H713_SETTINGS_SYS");
-	char base[200], p[512], name[64], vendor[16], product[16];
+	char base[200], p[512], name[64], vendor[16], product[16], uniq[48], kbuniq[8][48];
+	int nkb = 0;
 	struct dirent *e;
 	DIR *d;
 
 	snprintf(base, sizeof(base), "%s/class/input", sys && *sys ? sys : "/sys");
 	d = opendir(base);
+	while (d && (e = readdir(d)) && nkb < 8) {
+		if (strncmp(e->d_name, "event", 5) || !has_keys(base, e->d_name))
+			continue;
+		snprintf(p, sizeof(p), "%s/%s/device/name", base, e->d_name);
+		read_line(p, name, sizeof(name));
+		snprintf(p, sizeof(p), "%s/%s/device/uniq", base, e->d_name);
+		if (strcmp(name, "sunxi-ir") && strcmp(name, "h713-pad") && read_line(p, kbuniq[nkb], sizeof(kbuniq[0])))
+			nkb++;
+	}
+	if (d)
+		rewinddir(d);
 	while (d && (e = readdir(d)) && nfd < MAXDEV) {
-		bool ble, ir, pad;
+		bool ble, ir, pad, sibling = false;
 
 		if (strncmp(e->d_name, "event", 5))
 			continue;
@@ -73,9 +187,16 @@ static void discover(void)
 		ble = !strcmp(vendor, "1d5a") && !strcmp(product, "c081");
 		ir = !strcmp(name, "sunxi-ir");
 		pad = !strcmp(name, "h713-pad");		/* h713-pad's virtual keyboard: a gamepad's buttons as keys */
-		if (!ble && !ir && !pad)
+		kbd[nfd] = !ble && !ir && !pad;
+		snprintf(p, sizeof(p), "%s/%s/device/uniq", base, e->d_name);
+		if (read_line(p, uniq, sizeof(uniq)))
+			for (int i = 0; i < nkb; i++)
+				sibling |= !strcmp(uniq, kbuniq[i]);
+		if (kbd[nfd] && !has_keys(base, e->d_name) && !sibling)
 			continue;
 		snprintf(p, sizeof(p), "%s/%s", getenv("H713_SETTINGS_DEV") ? getenv("H713_SETTINGS_DEV") : "/dev/input", e->d_name);
+		if (is_open(p))
+			continue;
 		if ((fd[nfd] = open(p, O_RDONLY | O_NONBLOCK | O_CLOEXEC)) >= 0)
 			nfd++;
 	}
@@ -97,19 +218,27 @@ int input_open(void)
 		char buf[512], *save = NULL;
 
 		snprintf(buf, sizeof(buf), "%s", list);
-		for (char *p = strtok_r(buf, ",", &save); p && nfd < MAXDEV; p = strtok_r(NULL, ",", &save))
-			if ((fd[nfd] = open(p, O_RDWR | O_NONBLOCK | O_CLOEXEC)) >= 0)
+		for (char *p = strtok_r(buf, ",", &save); p && nfd < MAXDEV; p = strtok_r(NULL, ",", &save)) {
+			kbd[nfd] = !strncmp(p, "kbd:", 4);	/* "kbd:" in front of a file: another keyboard, not the remote */
+			if ((fd[nfd] = open(kbd[nfd] ? p + 4 : p, O_RDWR | O_NONBLOCK | O_CLOEXEC)) >= 0)
 				nfd++;
+		}
 		return nfd;
 	}
 	discover();
 	for (int i = 0; i < nfd; i++)
-		if (ioctl(fd[i], EVIOCGRAB, 1)) {
-			fprintf(stderr, "h713-settings: the remote's device cannot be held: %s\n", strerror(errno));
+		if (hold(i)) {
+			fprintf(stderr, "h713-settings: the %s cannot be held: %s\n", kbd[i] ? "keyboard" : "remote's device", strerror(errno));
+			if (kbd[i]) {		/* a keyboard only shares its keys with Kodi: leave it out */
+				drop(i--);
+				continue;
+			}
 			input_close();
 			return 0;	/* a page the keys of which Kodi would share is worse than none */
 		}
 	grabbed = nfd > 0;
+	find_mode = true;
+	next_scan_ms = mono_ms() + scan_interval();
 	return nfd;
 }
 
@@ -122,6 +251,7 @@ void input_close(void)
 	}
 	nfd = 0;
 	grabbed = false;
+	find_mode = false;
 }
 
 #ifndef KEY_VOICECOMMAND
@@ -206,10 +336,52 @@ static int map(int code, int value)
 	return 0;
 }
 
+/* a keyboard's keys: the arrows (they go on repeating), Enter, OK and Select, Esc, Backspace and Back, Home and the home-page key. Nothing else: its volume keys are Kodi's. */
+static int map_keyboard(int code, int value)
+{
+	switch (code) {
+	case KEY_UP:
+		return value ? KE_UP : 0;
+	case KEY_DOWN:
+		return value ? KE_DOWN : 0;
+	case KEY_LEFT:
+		return value ? KE_LEFT : 0;
+	case KEY_RIGHT:
+		return value ? KE_RIGHT : 0;
+	}
+	if (value != 1)
+		return 0;
+	switch (code) {
+	case KEY_ENTER:
+	case KEY_KPENTER:
+	case 352:			/* KEY_OK and KEY_SELECT: a phone's remote mode has them, as the stock remote does */
+	case 353:
+		return KE_OK;
+	case KEY_ESC:
+	case KEY_BACKSPACE:
+	case KEY_BACK:
+		return KE_BACK;
+	case KEY_HOME:
+	case KEY_HOMEPAGE:
+		return KE_HOME;
+	}
+	return 0;
+}
+
 int input_key(int timeout_ms)
 {
 	struct pollfd p[MAXDEV];
 
+	if (find_mode) {
+		long now = mono_ms();
+
+		if (now >= next_scan_ms) {
+			rescan();
+			next_scan_ms = now + scan_interval();
+		}
+		if (timeout_ms < 0 || timeout_ms > scan_interval())
+			timeout_ms = scan_interval();
+	}
 	for (int i = 0; i < nfd; i++)
 		p[i] = (struct pollfd){ fd[i], POLLIN, 0 };
 	if (!nfd) {
@@ -219,13 +391,19 @@ int input_key(int timeout_ms)
 	}
 	if (poll(p, (nfds_t)nfd, timeout_ms) <= 0)
 		return KE_NONE;
+	for (int i = 0; i < nfd; i++)
+		if (p[i].revents & (POLLERR | POLLHUP | POLLNVAL) && !(p[i].revents & POLLIN)) {
+			if (find_mode)
+				drop_dead();	/* (a test's FIFO never hangs up: it has our own writer) */
+			return KE_NONE;
+		}
 	for (int i = 0; i < nfd; i++) {
 		struct input_event ev;
 
 		if (!(p[i].revents & POLLIN))
 			continue;
 		if (read(fd[i], &ev, sizeof(ev)) == (ssize_t)sizeof(ev) && ev.type == EV_KEY) {
-			int k = map(ev.code, ev.value);
+			int k = kbd[i] ? map_keyboard(ev.code, ev.value) : map(ev.code, ev.value);
 
 			if (k) {
 				stamp_ms = ev.time.tv_sec * 1e3 + ev.time.tv_usec / 1e3;
