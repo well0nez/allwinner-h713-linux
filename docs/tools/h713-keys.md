@@ -36,7 +36,7 @@ controller. **Up/Down** move (no wrapping), **OK** does what the entry says and 
 **Power** press closes it and hands the press to [h713-power](h713-power.md) (a datagram `down`, `H713_KEYS_POWER`: h713-power starts the press, so a 3 s hold still powers off), volume,
 mute and focus work as always. It closes by itself after 90 s without a key, and at once when h713-osd no longer shows it (a restart
 under an open launcher): a move, and OK before it starts a row, must be answered `ok` by h713-osd, else the launcher is closed and the
-grab let go, and nothing is started blind.
+grab let go, and nothing is started blind. The other way round, when `h713-keys` itself restarts or crashes with the launcher open, it sends `launcher close` once as the service starts: otherwise the page would stay on the wall, with no instance holding the remote, and the keys would go to Kodi.
 
 ![The launcher of an image built with --standby: the Standby entry set apart at the foot](../images/launcher/launcher-with-standby.png)
 

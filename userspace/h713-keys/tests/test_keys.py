@@ -762,6 +762,20 @@ class KeysTest(unittest.TestCase):
         self.assertEqual([l.split(";")[0] for l in self.osds.lines], ["launcher 0", "launcher close", "launcher 0", "launcher close"])
         self.assertEqual([c for c in self.systemctl_calls() if c.startswith("start")], [])
 
+    def test_a_launcher_left_on_the_wall_by_an_earlier_run_is_closed_at_the_start(self):
+        """15.11.2026: h713-keys restarted with the launcher open; the page stayed on the wall and its keys went to Kodi"""
+        self.mod.forget_stale_launcher()
+        self.assertEqual(self.osds.lines, ["launcher close"])
+
+    def test_the_service_start_closes_it_and_the_tests_round_does_not(self):
+        calls = []
+        self.mod.forget_stale_launcher = lambda: calls.append(1)
+        self.mod.run = lambda once: 0
+        self.mod.main(["run"])
+        self.assertEqual(calls, [1])
+        self.mod.main(["run", "--once"])                             # the tests' own round: no extra line on the OSD socket
+        self.assertEqual(calls, [1])
+
     def test_the_launcher_leaves_volume_alone(self):
         """volume, mute and focus work with the launcher open; Left, Menu, the other keys are nobody's"""
         self.launcher_d()

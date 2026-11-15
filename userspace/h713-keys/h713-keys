@@ -838,6 +838,12 @@ def status():
     return 0
 
 
+def forget_stale_launcher():
+    """A launcher page that is still on the wall from an earlier run (the service restarted or crashed with it open) belongs to nobody
+    now: this run holds no device for it, so its keys would reach Kodi. h713-osd closes only the launcher and only when it is open."""
+    ctl(OSD_SOCK, "launcher close", quiet=True)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="h713-keys", description=__doc__.split("\n\n")[1])
     sub = p.add_subparsers(dest="command", required=True)
@@ -845,6 +851,8 @@ def main(argv=None):
         "--once", action="store_true", help="return after the first round with a key (the tests)")
     sub.add_parser("status", help="the configuration, the remote's devices, the daemons")
     a = p.parse_args(argv)
+    if a.command == "run" and not a.once:
+        forget_stale_launcher()
     return run(a.once) if a.command == "run" else status()
 
 
