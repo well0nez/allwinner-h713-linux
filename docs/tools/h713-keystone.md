@@ -129,6 +129,7 @@ average_samples    = 20        # raw triples averaged per reading
 hysteresis_degrees = 1.0       # a change this big applies ...
 hold_seconds       = 1.0       # ... after it has stood this long
 after_move         = off       # watch: off | keystone | keystone+focus (the settings page writes it)
+at_start           = off       # watch: on = the automatic runs once at the start too (not when after_move is off)
 move_degrees       = 3.0       # a tilt change this big counts as a move ...
 settle_seconds     = 2.0       # ... once the readings have then stood still this long
 settle_degrees     = 1.0       # ... within this much
@@ -214,4 +215,8 @@ it runs the automatic ONCE and, with `after_move = keystone+focus`, the autofocu
 default `h713-autofocus run`). `after_move = off` (the default) only logs the move; the unit is enabled and running from the first boot, so the choice is the key in `/etc/h713/keystone.conf` alone - the settings page's "after move" buttons write it and restart the unit (Marco, 23.09.2026: the automatic stays off until it is asked for, and the choice is stored like every other setting). So a keystone set by hand
 stays until the projector is moved again - that is the gate - and `h713-keystone status` says whose values the
 warp carries: `keystone by  auto` when they are the last automatic set untouched, `manual` when a hand changed
-them since. `once --apply` is the automatic on demand; `run` (the old loop) stays for experiments only.
+them since. **`at_start = on`** adds one run at the start of the watch, on its first plausible reading: a projector that is switched on
+where it stands and is never moved would otherwise keep the uncorrected picture for good, because no move ever triggers the automatic. It
+is off by default (the values a hand set, or the warp's own file, are kept until the first move, as the vendor does), and it follows
+`after_move`: with `after_move = off` (the settings page's Auto keystone switch off) nothing runs at the start either. It runs once per boot: the watch notes it in `/run/h713-keystone-at-start` (`--start-marker`), so a restart of the unit - the settings page's Auto keystone switch does that, and so does a failed sensor read - does not apply it again over what a hand has set since. A board sets it
+with the words of its `KEYSTONE` (`boards/README.md`). `once --apply` is the automatic on demand; `run` (the old loop) stays for experiments only.

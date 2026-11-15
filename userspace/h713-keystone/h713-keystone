@@ -75,6 +75,7 @@ CONF_PATH, REF_PATH = "/etc/h713/keystone.conf", "/etc/h713/keystone-ref"
 IDEAL_TEXT = "ideal (0, 0, 1 g) - h713-keystone reference refines it"
 REFUSED_TEXT = "refused - ideal (0, 0, 1 g) applies, h713-keystone status says why"
 LAST_AUTO_PATH = "/var/lib/h713-keystone/last-auto"   # the set the automatic last applied
+START_MARKER_PATH = "/run/h713-keystone-at-start"   # there once at_start has run this boot (/run is empty again at the next one)
 # $H713_SYS replaces /sys, $H713_DEV /dev (the tests run the not-present path end to end)
 SYS = os.environ.get("H713_SYS", "/sys")
 IIO_DIR = SYS + "/bus/iio/devices"
@@ -243,6 +244,7 @@ DEFAULTS = (
     ("hold_seconds", "1.0", _above_zero(float, "seconds above zero")),
     # the watch mode: what happens after the projector has been moved
     ("after_move", "off", _one_of("off", "keystone", "keystone+focus")),
+    ("at_start", "off", _one_of("off", "on")),
     ("move_degrees", "3.0", _above_zero(float, "degrees above zero")),
     ("settle_seconds", "2.0", _above_zero(float, "seconds above zero")),
     ("settle_degrees", "1.0", _above_zero(float, "degrees above zero")),
@@ -926,13 +928,50 @@ def stop_code(stopped):
     return 130 if signal.SIGINT in stopped else 0
 
 
+def apply_automatic(args, conf, ini, raw):
+    """One run of the automatic on the reading `raw`: the reference as it is now, the mount, the turn the page has set; the eight values
+    into h713-warp and the note of what was applied, and the autofocus after it (after_move = keystone+focus). Returns the reference
+    and the row of the chain."""
+    # a reference taken since the start (the page's button) counts from this apply on; the start said a refusal once
+    reference, note = load_reference(args.reference, conf, True)
+    mode = mount_mode(args.warp)
+    reference, note = reference_for_mount(args.warp, reference, note, mode)
+    # the turn as the page has set it since the unit started
+    now_conf = dict(conf, turn_to_wall=read_turn(args.config, conf["turn_to_wall"]))
+    row = chain(raw, now_conf, reference, ini, mode)
+    if not args.dry_run:
+        applied = for_the_mount(args.warp, row["permille"], mode)
+        warp_apply(args.warp, applied)
+        write_last_auto(args.last_auto, applied)
+    print("ok apply  pitch %.3f  roll %.3f  %s%s  %s%s"
+          % (row["gs_y"], row["gs_x"], inset_text(row["permille"]),
+             "  (dry run)" if args.dry_run else "", note,
+             turn_suffix(now_conf)))
+    if conf["after_move"] == "keystone+focus" and not args.dry_run:
+        try:
+            proc = subprocess.run(conf["focus_command"].split(),
+                                  capture_output=True, text=True,
+                                  timeout=120)
+            print("ok focus  %s -> exit %d %s"
+                  % (conf["focus_command"], proc.returncode,
+                     (proc.stdout or proc.stderr).strip().splitlines()[-1:]
+                     and (proc.stdout or proc.stderr).strip().splitlines()[-1]
+                     or ""))
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            _stderr("warning: the focus command failed: %s" % exc)
+    return reference, row
+
+
 def do_watch(args, conf, ini):
     """The vendor's behaviour, not a control loop: nothing happens while the
     projector stands still, whatever a hand has set. When it is moved by more
     than move_degrees and has then been still for settle_seconds, the
     automatic runs ONCE (after_move = keystone), and the autofocus after it
     (keystone+focus); after_move = off only logs the move. The values a hand
-    set are therefore kept until the next move - that is the gate."""
+    set are therefore kept until the next move - that is the gate. at_start =
+    on adds one run at the start, once per boot (a marker in /run: a restart
+    of the unit does not run it again and keeps what a hand set), for a unit
+    that is switched on where it stands and is then never moved."""
     stopped = []
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda signum, _: stopped.append(signum))
@@ -973,6 +1012,19 @@ def do_watch(args, conf, ini):
         now = time.monotonic()
         if rest is None:
             rest = angles
+            if conf["at_start"] == "on" and conf["after_move"] != "off" and os.path.exists(args.start_marker):
+                print("ok start  at_start ran earlier this boot (%s), not again: values set by hand since stay" % args.start_marker)
+            elif conf["at_start"] == "on" and conf["after_move"] != "off":
+                # the unit has not been moved since it was switched on, so no move would ever correct it: the first plausible
+                # reading is the one to correct (the page's Auto keystone switch, after_move, governs this too)
+                print("ok start  pitch %.2f roll %.2f, at_start = on" % (row["gs_y"], row["gs_x"]))
+                reference, row = apply_automatic(args, conf, ini, raw)
+                rest = angles = (row["gs_x"], row["gs_y"])
+                try:
+                    with open(args.start_marker, "w"):
+                        pass
+                except OSError as exc:
+                    _stderr("warning: cannot note that at_start has run: %s" % exc)
         elif moving_since is None:
             if angle_distance(angles, rest) > conf["move_degrees"]:
                 moving_since = now
@@ -994,35 +1046,8 @@ def do_watch(args, conf, ini):
                     print("ok settled  pitch %.2f roll %.2f, after_move = off: nothing applied"
                           % (row["gs_y"], row["gs_x"]))
                 else:
-                    # a reference taken since the start (the page's button)
-                    # counts from this apply on; the start said a refusal once
-                    reference, note = load_reference(args.reference, conf, True)
-                    mode = mount_mode(args.warp)
-                    reference, note = reference_for_mount(args.warp, reference, note, mode)
-                    # the turn as the page has set it since the unit started
-                    now_conf = dict(conf, turn_to_wall=read_turn(args.config, conf["turn_to_wall"]))
-                    row = chain(raw, now_conf, reference, ini, mode)
+                    reference, row = apply_automatic(args, conf, ini, raw)
                     rest = angles = (row["gs_x"], row["gs_y"])   # re-based on it
-                    if not args.dry_run:
-                        applied = for_the_mount(args.warp, row["permille"], mode)
-                        warp_apply(args.warp, applied)
-                        write_last_auto(args.last_auto, applied)
-                    print("ok apply  pitch %.3f  roll %.3f  %s%s  %s%s"
-                          % (row["gs_y"], row["gs_x"], inset_text(row["permille"]),
-                             "  (dry run)" if args.dry_run else "", note,
-                             turn_suffix(now_conf)))
-                    if conf["after_move"] == "keystone+focus" and not args.dry_run:
-                        try:
-                            proc = subprocess.run(conf["focus_command"].split(),
-                                                  capture_output=True, text=True,
-                                                  timeout=120)
-                            print("ok focus  %s -> exit %d %s"
-                                  % (conf["focus_command"], proc.returncode,
-                                     (proc.stdout or proc.stderr).strip().splitlines()[-1:]
-                                     and (proc.stdout or proc.stderr).strip().splitlines()[-1]
-                                     or ""))
-                        except (OSError, subprocess.TimeoutExpired) as exc:
-                            _stderr("warning: the focus command failed: %s" % exc)
         last = angles
         deadline = time.monotonic() + WATCH_PAUSE_S
         while not stopped and time.monotonic() < deadline:
@@ -1137,6 +1162,8 @@ def main(argv=None):
     parser.add_argument("--warp", default=WARP_TOOL, metavar="PATH")
     parser.add_argument("--last-auto", default=LAST_AUTO_PATH, metavar="PATH",
                         help="where the automatic notes what it applied last")
+    parser.add_argument("--start-marker", default=START_MARKER_PATH, metavar="PATH",
+                        help="whose presence says that at_start has run since the boot (a restart of the unit then does not run it again)")
     parser.add_argument("-q", "--quiet", action="store_true",
                         help="no warnings, only the ok and error lines")
     sub = parser.add_subparsers(dest="command", required=True)
