@@ -1,0 +1,54 @@
+From: well0nez <8986239+well0nez@users.noreply.github.com>
+Subject: [PATCH] soc: sunxi: cpu-comm: walk the return list through cc_deref()
+
+GetReturnbySessionId() walks a socket's return list. The link words of
+that list are 32-bit refs, not pointers: cc_ref() stores the physical
+address for a node in the shared memory (0x4E3..., below 2 GiB) and a
+tagged arena offset (bit 31 set) for a node in the driver's own memory,
+which is where the list's sentinel lives (s_CommSockt, arena 0). A link
+word is turned back into a kernel address by cc_deref(). The head, the
+unlink and returnPipeLine() do that. The step to the next node did not:
+
+	next_node = *(u32 *)cur_node;
+
+0014 had __ptr64() around it. 0014a brought cc_ref() and cc_deref() and
+converted the neighbouring lines, and left this one with the bare word.
+cstenger's tree has cc_deref() at this place; the difference showed up
+while his driver was compared with ours (15.11.2026).
+
+The first node comes out of cc_deref(), so a call whose RETURN is the
+first entry of the list never takes the step. That is the usual case,
+one call and one return, and it is why the calls measured so far (100
+back to back on 07.09.) did not meet it. The step is taken when the
+first entry belongs to another session, for example a RETURN that
+arrived after its caller's wait (500 ms by default) had run out and
+stayed in the list.
+
+Read from the code, not measured:
+
+- The next node is the sentinel. The bare ref is 0x8..., which
+  cpu_comm_is_mips_va() takes for a MIPS address: the walk ends with
+  "corrupt list MIPS-VA" in the log and the caller gets "not found".
+  The answer is the right one, the log line is not.
+- The next node is another entry in the shared memory, which is what a
+  caller's own RETURN behind a stale one is. The bare ref is its
+  physical address, neither a MIPS address nor a kernel address, and
+  the walk reads through it with the list's semaphore held.
+
+Built in the container (cpu_comm_channel.o before and after, no
+warnings); the disassembly of GetReturnbySessionId() shows the added
+call. Not booted, and the case of a stale first entry has not been
+provoked on a device.
+---
+diff -ruN a/drivers/soc/sunxi/cpu_comm/cpu_comm_channel.c b/drivers/soc/sunxi/cpu_comm/cpu_comm_channel.c
+--- a/drivers/soc/sunxi/cpu_comm/cpu_comm_channel.c
++++ b/drivers/soc/sunxi/cpu_comm/cpu_comm_channel.c
+@@ -703,7 +703,7 @@
+ 			return 0;
+ 		}
+ 
+-		next_node = *(u32 *)cur_node;
++		next_node = cc_deref(*(u32 *)cur_node);
+ 
+ 		/*
+ 		 * Return entry (comm_msg) node is at entry + 84 bytes.
