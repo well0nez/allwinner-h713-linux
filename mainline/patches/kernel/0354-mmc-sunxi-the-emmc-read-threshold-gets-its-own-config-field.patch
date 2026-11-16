@@ -1,0 +1,66 @@
+From: well0nez <8986239+well0nez@users.noreply.github.com>
+Subject: [PATCH] mmc: sunxi: the eMMC read threshold gets its own config field
+
+sunxi_mmc_thld_ctl_emmc() (0313) chose its hosts with
+
+	if (host->cfg->v5p3x || !host->cfg->supports_hs400)
+		return;
+
+that is, every host that is not v5p3x and can do HS400. Today that is
+one entry of the table, sun50i_h713_emmc_cfg, the host the threshold was
+measured on. But the condition says something else than what was
+measured: the next SoC whose entry gets supports_hs400 would inherit the
+read threshold without anyone having decided that. Noticed by cstenger
+in his audit of 14.11.2026.
+
+The threshold now has a field of its own, emmc_read_thld, set in
+sun50i_h713_emmc_cfg only. Same hosts as before, so no change of
+behaviour on any board of this series (they all use
+"allwinner,sun50i-h713-emmc" for the eMMC and "allwinner,sun50i-h713-mmc",
+which is v5p3x, for the SDIO host).
+
+Built (sunxi-mmc.o with W=1, no warnings; sunxi_mmc_request() tests one
+flag instead of two, 20 bytes less text). Not booted.
+---
+diff -ruN a/drivers/mmc/host/sunxi-mmc.c b/drivers/mmc/host/sunxi-mmc.c
+--- a/drivers/mmc/host/sunxi-mmc.c
++++ b/drivers/mmc/host/sunxi-mmc.c
+@@ -299,6 +299,12 @@
+ 	 * When false, HS400 caps are masked out in probe.
+ 	 */
+ 	bool supports_hs400;
++
++	/*
++	 * Reads at HS200/HS400 use the card read threshold (THLD), see
++	 * sunxi_mmc_thld_ctl_emmc(). Set only for a host it was measured on.
++	 */
++	bool emmc_read_thld;
+ };
+ 
+ /*
+@@ -1809,7 +1815,7 @@
+ }
+ 
+ /*
+- * The eMMC host (not v5p3x) at HS200/HS400: start a block of a read only
++ * A host with cfg->emmc_read_thld at HS200/HS400: start a block of a read only
+  * when the FIFO has room for all of it. Without the card read threshold
+  * the controller holds the card clock as soon as the FIFO is full, which
+  * can be in the middle of a block. Measured on the HY310
+@@ -1831,7 +1837,7 @@
+ 	unsigned char timing = host->mmc->ios.timing;
+ 	u32 rval;
+ 
+-	if (host->cfg->v5p3x || !host->cfg->supports_hs400)
++	if (!host->cfg->emmc_read_thld)
+ 		return;
+ 
+ 	rval = readl(host->reg_base + SDXC_REG_THLD);
+@@ -2101,6 +2107,7 @@
+ 	.mask_data0 = true,
+ 	.needs_new_timings = true,
+ 	.supports_hs400 = true,
++	.emmc_read_thld = true,
+ };
+ 
+ static const struct sunxi_mmc_cfg sun50i_h713_cfg = {

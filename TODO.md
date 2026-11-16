@@ -766,12 +766,15 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       hinterher; braucht wohl einen Testhaken nur für den Lauf). Marco 16.11.: "Nicht jetzt". Nebenbefunde im selben Bericht §6:
       zwei Rückwege ohne `cpu_comm_sem_up()` ("count underflow", "slot index out of range").
 - [ ] 2.152 **cstengers Einwände gegen unseren Code** (sein Audit vom 14.11.2026; in unserer Antwort #4 vom 16.11. zugesagt: "All three
-      are on our list"; Befunde in `arbeit/cstenger-antworten-20261115/UEBERNAHME.md` §3 und §9, **nichts davon gebaut**):
+      are on our list"; Befunde in `arbeit/cstenger-antworten-20261115/UEBERNAHME.md` §3 und §9; b) und c) sind gebaut, a), d), e) nicht):
       a) der Reset-Wächter pulst nach seinen 3 s trotzdem (`0298`, `0305` bis `0308`); heute hält nur die Konfiguration das von einem
       arbeitenden Kern fern (AV1-Knoten aus, Hantro nicht gebaut). Vorschlag: den cedrus-Job nach 3 s mit Fehler beenden;
-      b) der Helfer aus `0312` verwirft die Fehler von `reset_control_reset` und `sunxi_mmc_init_host`;
-      c) die Bedingung aus `0313` trifft jeden Nicht-v5p3x-Host mit `supports_hs400`, heute nur die zwei H713-Einträge. Vorschlag:
-      eigenes Konfigurationsfeld;
+      b) der Helfer aus `0312` verwirft die Fehler von `reset_control_reset` und `sunxi_mmc_init_host`: **`0353`** (16.11.2026,
+      Zweig `versuch/mmc-0312-0313`, `arbeit/mmc-0312-0313-20261116/BERICHT.md`): der Helfer gibt den Fehler zurück, der Aufrufer
+      meldet ihn und legt ihn in `host->ferror`. Gebaut, nicht gebootet, der Fehlerpfad nicht ausgelöst;
+      c) die Bedingung aus `0313` trifft jeden Nicht-v5p3x-Host mit `supports_hs400`; heute ist das ein Eintrag, der eMMC-Host des
+      H713 (der zweite Eintrag mit `supports_hs400` ist v5p3x und fällt heraus): **`0354`** (derselbe Zweig): eigenes Feld
+      `emmc_read_thld`, nur dort gesetzt, Verhalten unverändert. Gebaut, nicht gebootet;
       d) das `-EBUSY` aus `0014f` kommt beim Aufrufer nicht an (`SendComm2CPUEx()` und `SendAckLow()` werfen den Rückgabewert weg);
       der Kopf von `0014f` sagt mehr, als der Code tut;
       e) Reset-API unter Spinlock: bei uns schläft dort nichts, die API garantiert das aber nicht.

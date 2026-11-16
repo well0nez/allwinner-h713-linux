@@ -1,0 +1,95 @@
+From: well0nez <8986239+well0nez@users.noreply.github.com>
+Subject: [PATCH] mmc: sunxi: the re-initialisation after a read error returns its errors
+
+sunxi_mmc_reinit_after_read_error() (0312) was void. It pulsed the reset
+line and called sunxi_mmc_init_host() without looking at either result,
+then set bus width and clock on whatever state that left. Only the clock
+error was kept, because sunxi_mmc_set_clk() stores it in host->ferror.
+Noticed by cstenger in his audit of 14.11.2026.
+
+The helper now returns the error of the first step that failed and skips
+the steps after it, as sunxi_mmc_enable() does on a failed reset. The
+caller logs the error and puts it into host->ferror, the place where
+sunxi_mmc_request() already looks for a failed set_ios(): the commands of
+the core's recovery then fail at once instead of waiting on a controller
+that did not come back, which is the state 0312 was written against
+(CMD13 pending for 120 s). The next set_ios() or runtime resume replaces
+the value, since both end in sunxi_mmc_set_clk(). The stop still goes
+out, as it did before 0312.
+
+Nothing changes while both steps succeed, and neither has been seen to
+fail: the CCU's reset op behind reset_control_reset() (assert, 10 us,
+deassert) always returns 0, and sunxi_mmc_init_host() fails only when
+the controller's own reset bit does not clear within 250 ms.
+
+Built (sunxi-mmc.o with W=1, no warnings). Not booted. The failure path
+was not provoked on a device.
+---
+diff -ruN a/drivers/mmc/host/sunxi-mmc.c b/drivers/mmc/host/sunxi-mmc.c
+--- a/drivers/mmc/host/sunxi-mmc.c
++++ b/drivers/mmc/host/sunxi-mmc.c
+@@ -930,21 +930,33 @@
+  * the stop goes out: the idle controller ignores the data the card still
+  * drives, the card clock runs, CMD12 takes the card out of its data state,
+  * and the core's recovery (CMD13, retry) can do its work.
++ *
++ * Returns the error of the first step that failed. The steps after a failed
++ * reset or init_host are skipped, as sunxi_mmc_enable() does: bus width and
++ * clock on a controller that did not come back mean nothing.
+  */
+-static void sunxi_mmc_reinit_after_read_error(struct sunxi_mmc_host *host)
++static int sunxi_mmc_reinit_after_read_error(struct sunxi_mmc_host *host)
+ {
+ 	struct mmc_host *mmc = host->mmc;
++	int ret;
+ 
+ 	dev_warn_ratelimited(mmc_dev(mmc),
+ 			     "read error: re-initialising the controller (STAS=0x%08x CBCR=0x%08x BBCR=0x%08x)\n",
+ 			     mmc_readl(host, REG_STAS), mmc_readl(host, REG_CBCR),
+ 			     mmc_readl(host, REG_BBCR));
+ 
+-	if (!IS_ERR(host->reset))
+-		reset_control_reset(host->reset);
+-	sunxi_mmc_init_host(host);
++	if (!IS_ERR(host->reset)) {
++		ret = reset_control_reset(host->reset);
++		if (ret)
++			return ret;
++	}
++	ret = sunxi_mmc_init_host(host);
++	if (ret)
++		return ret;
+ 	sunxi_mmc_set_bus_width(host, mmc->ios.bus_width);
+ 	sunxi_mmc_set_clk(host, &mmc->ios);
++
++	return host->ferror;
+ }
+ 
+ static irqreturn_t sunxi_mmc_handle_manual_stop(int irq, void *dev_id)
+@@ -1256,8 +1268,24 @@
+ 	 * Additionally we have wait states within this function
+ 	 * so having it in a lock is a very bad idea.
+ 	 */
+-	if (mrq->cmd->opcode == MMC_READ_MULTIPLE_BLOCK)
+-		sunxi_mmc_reinit_after_read_error(host);
++	if (mrq->cmd->opcode == MMC_READ_MULTIPLE_BLOCK) {
++		int ret = sunxi_mmc_reinit_after_read_error(host);
++
++		/*
++		 * The controller did not come back. Keep the error where
++		 * sunxi_mmc_request() looks for one, so that the commands of
++		 * the core's recovery fail at once instead of waiting on a
++		 * controller that cannot send them. The next set_ios() or
++		 * runtime resume replaces it. The stop still goes out, as it
++		 * did before the re-initialisation existed.
++		 */
++		if (ret) {
++			dev_err(mmc_dev(host->mmc),
++				"read error: re-initialising the controller failed (%d)\n",
++				ret);
++			host->ferror = ret;
++		}
++	}
+ 	sunxi_mmc_send_manual_stop(host, mrq);
+ 
+ 	spin_lock_irqsave(&host->lock, iflags);
