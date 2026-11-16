@@ -766,14 +766,17 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       hinterher; braucht wohl einen Testhaken nur für den Lauf). Marco 16.11.: "Nicht jetzt". Nebenbefunde im selben Bericht §6:
       zwei Rückwege ohne `cpu_comm_sem_up()` ("count underflow", "slot index out of range").
 - [ ] 2.152 **cstengers Einwände gegen unseren Code** (sein Audit vom 14.11.2026; in unserer Antwort #4 vom 16.11. zugesagt: "All three
-      are on our list"; Befunde in `arbeit/cstenger-antworten-20261115/UEBERNAHME.md` §3 und §9, **nichts davon gebaut**):
+      are on our list"; Befunde in `arbeit/cstenger-antworten-20261115/UEBERNAHME.md` §3 und §9; d) ist gebaut, die anderen auf diesem Zweig nicht):
       a) der Reset-Wächter pulst nach seinen 3 s trotzdem (`0298`, `0305` bis `0308`); heute hält nur die Konfiguration das von einem
       arbeitenden Kern fern (AV1-Knoten aus, Hantro nicht gebaut). Vorschlag: den cedrus-Job nach 3 s mit Fehler beenden;
       b) der Helfer aus `0312` verwirft die Fehler von `reset_control_reset` und `sunxi_mmc_init_host`;
       c) die Bedingung aus `0313` trifft jeden Nicht-v5p3x-Host mit `supports_hs400`, heute nur die zwei H713-Einträge. Vorschlag:
       eigenes Konfigurationsfeld;
       d) das `-EBUSY` aus `0014f` kommt beim Aufrufer nicht an (`SendComm2CPUEx()` und `SendAckLow()` werfen den Rückgabewert weg);
-      der Kopf von `0014f` sagt mehr, als der Code tut;
+      der Kopf von `0014f` sagt mehr, als der Code tut: **`0355`** (16.11.2026, Zweig `versuch/cpu-comm-ebusy`,
+      `arbeit/cpu-comm-ebusy-20261116/BERICHT.md`): `SendComm2CPUEx()` gibt den Fehler sofort zurück und räumt auf wie beim
+      ACK-Timeout, `SendAckLow()` nimmt sein "sent"-Bit zurück. Gebaut, nicht gebootet, eine volle FIFO nicht provoziert; der
+      Rufplatz kommt in diesem Fall nicht in den Vorrat zurück (wie beim ACK-Timeout);
       e) Reset-API unter Spinlock: bei uns schläft dort nichts, die API garantiert das aber nicht.
       Ebenfalls in #4 zugesagt: ein Patch gegen seinen Baum für die Interrupt-Korrektur (SPI 21 -> 46, Watchdog 46 -> 53), **falls er
       ihn will**.

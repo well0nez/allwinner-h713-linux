@@ -1,0 +1,151 @@
+From: well0nez <8986239+well0nez@users.noreply.github.com>
+Subject: [PATCH] soc: sunxi: cpu-comm: a send that did not go out reaches the caller
+
+0014f made sunxi_cpu_comm_send_intr_to_mips() return -EBUSY for a full
+TX FIFO and -ENODEV without a msgbox, and SendCommLow() pass that on.
+Its header says "the caller gets -EBUSY". The two functions above
+dropped it. Noticed by cstenger in his audit of 14.11.2026.
+
+SendComm2CPUEx() called SendCommLow() without taking the result. After a
+doorbell that was never written it polled the "sent" bit for 20 ms,
+waited SEND_TIMEOUT_JIFFIES (500, two seconds at HZ=250) for an ACK that
+could not come, logged "ACK timeout" and returned -ETIME. It now takes
+the result: on an error it logs one ratelimited line with the error and
+the session, takes back the "sent" bit and the wait object, as the
+timeout path does, and returns the error. That is what 0014f promised:
+CPUComm_CallEx(), CPUComm_Notify(), the ioctl path through
+SendComm2CPU() and the two RETURN senders now see -EBUSY at once.
+
+The take-back is the code of the timeout path, moved into
+cpu_comm_send_take_back() and called from both places. The call slot is
+not put back in either case: the receiver returns it to the pool, and
+writing into that pool from the sender's side would make us a second
+writer on its ring. A send that fails this way therefore still costs a
+slot, as an ACK timeout does today.
+
+SendAckLow() ignored the result as well and left its "sent" flag (bit 2
+at +105) standing. The other side clears that flag when it takes the
+ACK; without a doorbell it never does, and every later ACK would stop at
+"ACK sent flag already set!". The flag is now cleared again when the
+doorbell did not go out. SendAckLow() stays void: its one caller,
+command_action(), has nothing to do with the error, and the send
+function has already logged it.
+
+Nothing changes while the doorbell goes out, which is every send on a
+healthy link (0014f: the count reads 0 or 1 there).
+
+Built (cpu_comm_proto.o with W=1, no warnings). Not booted. A full TX
+FIFO was not provoked on a device.
+---
+diff -ruN a/drivers/soc/sunxi/cpu_comm/cpu_comm_proto.c b/drivers/soc/sunxi/cpu_comm/cpu_comm_proto.c
+--- a/drivers/soc/sunxi/cpu_comm/cpu_comm_proto.c
++++ b/drivers/soc/sunxi/cpu_comm/cpu_comm_proto.c
+@@ -160,6 +160,28 @@
+ 	}
+ }
+ 
++/*
++ * A message that was not acknowledged, or that never left: take the "sent"
++ * bit and the wait object back. The call slot is not put back -- the
++ * receiver returns it to the pool (Comm_ReleaseFreeCall), and we do not
++ * write into that pool behind its back.
++ */
++static void cpu_comm_send_take_back(u8 *share_seq_w, u8 direction, u32 dst_cpu,
++				    u32 *wait_ptr)
++{
++	/* Clear "sent" bit from share-seq status */
++	share_seq_w[8] &= ~MSG_FLAG_SENT;
++
++	/* Release the wait object if we allocated one */
++	if (direction == 0 && wait_ptr) {
++		u8 tmp_buf[WAIT_ENTRY_SIZE];
++
++		GetWaitbySessionId((void *)(getSeq(dst_cpu) + 40),
++				   *wait_ptr, tmp_buf);
++		ReleaseWaitComm(dst_cpu, (unsigned long)wait_ptr);
++	}
++}
++
+ /* -- SendComm2CPUEx - Extended message send ------------------ */
+ 
+ /*
+@@ -174,7 +196,7 @@
+  *  6. Setting slot index, msg_type, session ID, routine fields, pid
+  *  7. Allocating a wait object when a response is expected
+  *  8. Sending via SendCommLow and waiting for ACK (500 jiffies timeout)
+- *  9. Cleaning up wait object on timeout
++ *  9. Cleaning up wait object on timeout, or when the send failed
+  *
+  * @msg_ptr:    u32 pointer to 104-byte message buffer (user or kernel)
+  * @target_cpu: 0=local (ARM), 1=remote (MIPS)
+@@ -554,9 +576,23 @@
+ 	/* -- Step 17: mark "sent" in flags2 -- */
+ 	*(u16 *)(call_slot + 10) |= MSG_FLAG_SENT;
+ 
+-	/* -- Step 18: dispatch via SendCommLow -- */
+-	SendCommLow(share_seq_w, (u32)slot_idx, msg_type, session_id,
+-		    cc_ref(sem_ptr + 16));
++	/*
++	 * -- Step 18: dispatch via SendCommLow --
++	 *
++	 * Its result counts. When the doorbell did not go out (-EBUSY from a
++	 * full msgbox FIFO, -ENODEV without a msgbox), no ACK can follow:
++	 * waiting for one would hold the caller for SEND_TIMEOUT_JIFFIES and
++	 * then report a timeout instead of the cause.
++	 */
++	ret = SendCommLow(share_seq_w, (u32)slot_idx, msg_type, session_id,
++			  cc_ref(sem_ptr + 16));
++	if (ret) {
++		pr_err_ratelimited("cpu_comm: SendComm2CPUEx: not sent (%d) (cpu=%u session=0x%08x)\n",
++				   ret, dst_cpu, session_id);
++		cpu_comm_send_take_back(share_seq_w, direction, dst_cpu,
++					wait_ptr);
++		goto out_up_sem;
++	}
+ 
+ 	/*
+ 	 * U-Boot reports here "firmware accepted the message ... state bit 2
+@@ -588,18 +624,8 @@
+ 	if (ret) {
+ 		pr_err("cpu_comm: SendComm2CPUEx: ACK timeout (cpu=%u session=0x%08x)\n",
+ 		       dst_cpu, session_id);
+-
+-		/* Clear "sent" bit from share-seq status */
+-		share_seq_w[8] &= ~MSG_FLAG_SENT;
+-
+-		/* Release the wait object if we allocated one */
+-		if (direction == 0 && wait_ptr) {
+-			u8 tmp_buf[WAIT_ENTRY_SIZE];
+-
+-			GetWaitbySessionId((void *)(getSeq(dst_cpu) + 40),
+-					   *wait_ptr, tmp_buf);
+-			ReleaseWaitComm(dst_cpu, (unsigned long)wait_ptr);
+-		}
++		cpu_comm_send_take_back(share_seq_w, direction, dst_cpu,
++					wait_ptr);
+ 	} else {
+ 		/*
+ 			 * No more fifo_ItemRdNext() on share_seq_w + 32.
+@@ -735,7 +761,21 @@
+ 			/* Same encoding as forward path: high-16=sender, low-16=comm_type.
+ 			 * MIPS dispatches case 2 (CALL_ACK) -> sub_8B11F4F0 or
+ 			 * case 3 (RETURN_ACK) -> sub_8B11F6D8. */
+-			sunxi_cpu_comm_send_intr_to_mips(0 /*sender=ARM*/, ack_type, -1);
++			if (sunxi_cpu_comm_send_intr_to_mips(0 /*sender=ARM*/,
++							     ack_type, -1)) {
++				/*
++				 * The doorbell did not go out, and the send
++				 * function has said why. The flag is cleared
++				 * on the other side when the ACK is taken (the
++				 * check above passes on every ACK of a running
++				 * system, and our ack_action() does the same
++				 * for the other direction). Without a doorbell
++				 * that never happens, and every later ACK
++				 * would stop at that check.
++				 */
++				seq[105] &= ~4;
++				dmb(ish);
++			}
+ 		}
+ 	}
+ }
