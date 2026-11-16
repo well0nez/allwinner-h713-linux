@@ -766,7 +766,8 @@ install -m 0755 "$H713_PANEL_SRC/h713-panel" "$TREE/usr/local/lib/h713-panel/h71
 install -m 0644 "$H713_PANEL_SRC/page.html" "$TREE/usr/local/lib/h713-panel/page.html"
 install -m 0644 "$H713_PANEL_SRC/h713-panel.service" "$TREE/etc/systemd/system/h713-panel.service"
 ln -sfn ../h713-panel.service "$TREE/etc/systemd/system/multi-user.target.wants/h713-panel.service"
-info "/usr/local/lib/h713-panel/{h713-panel,page.html}, h713-panel.service enabled (port 8080)"
+ln -sfn ../lib/h713-panel/h713-panel "$TREE/usr/local/bin/h713-panel"      # for `h713-panel --show-password`
+info "/usr/local/lib/h713-panel/{h713-panel,page.html}, symlink /usr/local/bin/h713-panel, h713-panel.service enabled (port 8080)"
 
 # --- 5f. h713-remote-pair: bonds the stock BLE remote through bluez (FB-REMOTE);
 # h713-remote-pair.service in the overlay (linked in build-rootfs.sh 4f) runs its watch.
