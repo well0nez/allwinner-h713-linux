@@ -776,7 +776,8 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       der Kopf von `0014f` sagt mehr, als der Code tut: **`0355`** (16.11.2026, Zweig `versuch/cpu-comm-ebusy`,
       `arbeit/cpu-comm-ebusy-20261116/BERICHT.md`): `SendComm2CPUEx()` gibt den Fehler sofort zurück und räumt auf wie beim
       ACK-Timeout, `SendAckLow()` nimmt sein "sent"-Bit zurück. Gebaut, nicht gebootet, eine volle FIFO nicht provoziert; der
-      Rufplatz kommt in diesem Fall nicht in den Vorrat zurück (wie beim ACK-Timeout);
+      Rufplatz kommt in diesem Fall nicht in den Vorrat zurück (wie beim ACK-Timeout). Dazu **`0356`** (Nebenbefund beim Lesen):
+      zwei alte Fehlerpfade derselben Funktion geben Semaphor und Warteobjekt zurück. Gebaut, nicht gebootet;
       e) Reset-API unter Spinlock: bei uns schläft dort nichts, die API garantiert das aber nicht.
       Ebenfalls in #4 zugesagt: ein Patch gegen seinen Baum für die Interrupt-Korrektur (SPI 21 -> 46, Watchdog 46 -> 53), **falls er
       ihn will**.
