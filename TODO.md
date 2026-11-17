@@ -777,7 +777,10 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       `arbeit/cpu-comm-ebusy-20261116/BERICHT.md`): `SendComm2CPUEx()` gibt den Fehler sofort zurück und räumt auf wie beim
       ACK-Timeout, `SendAckLow()` nimmt sein "sent"-Bit zurück. Gebaut, nicht gebootet, eine volle FIFO nicht provoziert; der
       Rufplatz kommt in diesem Fall nicht in den Vorrat zurück (wie beim ACK-Timeout). Dazu **`0356`** (Nebenbefund beim Lesen):
-      zwei alte Fehlerpfade derselben Funktion geben Semaphor und Warteobjekt zurück. Gebaut, nicht gebootet;
+      zwei alte Fehlerpfade derselben Funktion geben Semaphor und Warteobjekt zurück. Gebaut, nicht gebootet. Und **`0357`**
+      (17.11.2026, nach cstengers Antwort vom selben Tag): der Platz in der TX-FIFO wird unter einer Sperre geprüft, **bevor** die
+      Nachricht veröffentlicht wird, eine Ablehnung hinterlässt nichts (vorher: "sent" setzen, dann zählen, dann zurücknehmen).
+      Nicht übernommen: sein Warten auf Platz (bis 100 ms) und der behaltene Rufplatz. Gebaut, nicht gebootet;
       e) Reset-API unter Spinlock: bei uns schläft dort nichts, die API garantiert das aber nicht.
       Ebenfalls in #4 zugesagt: ein Patch gegen seinen Baum für die Interrupt-Korrektur (SPI 21 -> 46, Watchdog 46 -> 53), **falls er
       ihn will**.

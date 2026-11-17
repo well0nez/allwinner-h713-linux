@@ -1,0 +1,414 @@
+From: well0nez <8986239+well0nez@users.noreply.github.com>
+Subject: [PATCH] soc: sunxi: cpu-comm: room in the tx fifo is settled before a message is published
+
+0014f reads the count of the msgbox TX FIFO and refuses to write into a
+full one, and 0355 lets that refusal reach the caller. But the count was
+read after the message had been published: SendCommLow() had written the
+sequence header and set the "sent" bit, SendAckLow() its ACK fields and
+its flag, and a refusal took the bit back afterwards.
+
+cstenger pointed out in his review of 17.11.2026 that this cannot be
+undone. The FIFO is full only of words the firmware is still draining,
+and on any of them it may look at the header and take the published
+message while we report -EBUSY. His tree settles the room first (his
+0208). The order is his; the code here is own work, with another
+interface (two functions instead of a callback).
+
+- sunxi_cpu_comm_send_intr_to_mips() becomes two functions.
+  sunxi_cpu_comm_msgbox_tx_reserve() takes a new spinlock,
+  msgbox_tx_lock, and reads the count: with room it returns 0 and keeps
+  the lock, without it returns -EBUSY (-ENODEV without a msgbox) with
+  the lock dropped. sunxi_cpu_comm_msgbox_tx_send() writes the word,
+  pulses TX_IRQ_EN as before and drops the lock. The two arguments
+  nobody read go with the old name.
+- SendCommLow() reserves first for a remote message, then writes the
+  header, sets "sent" and sends the word. A refusal returns with the
+  header untouched.
+- SendAckLow() does the same. Its take-back from 0355 goes: there is
+  nothing to take back.
+- SendComm2CPUEx() releases only the wait object after a refusal. The
+  "sent" bit of the share sequence is not that message's.
+- The lock also puts the senders in a row. Before, a CALL and an ACK
+  could read the same count.
+- The two read-back loops after the "sent" stores (spin while the bit
+  reads as not set) are gone. They could only spin if the receiver had
+  already cleared the bit, and under a spinlock nothing may spin.
+
+The firmware is the one reader of the FIFO, so room seen under the lock
+is still there at the write.
+
+Not in here, and different from his 0208: no wait for room (his waits
+up to 100 ms, ours returns -EBUSY at once), and the call slot of a
+refused call does not go back to the pool, as in 0355. A refused ACK is
+lost, as before. The pulse is unchanged.
+
+Built in the container with W=1: cpu_comm_proto.o text 7990 -> 8106,
+cpu_comm_hw.o 17973 -> 18205; the one warning is the old prev_idx in
+cpu_comm_rpc.c, recompiled for the header. In the object the call to
+the reserve function comes before the first store into the header, in
+SendCommLow() and in SendAckLow(). Not booted. A full FIFO has not been
+produced on a device here, so the refusal path is not measured.
+---
+diff -ruN a/drivers/soc/sunxi/cpu_comm/cpu_comm.h b/drivers/soc/sunxi/cpu_comm/cpu_comm.h
+--- a/drivers/soc/sunxi/cpu_comm/cpu_comm.h
++++ b/drivers/soc/sunxi/cpu_comm/cpu_comm.h
+@@ -208,7 +208,7 @@
+  * is parsed as the dispatch case (0=CALL, 1=RETURN, 2=CALL_ACK,
+  * 3=RETURN_ACK = MSG_TYPE_*). Using a constant 2 routed every fresh
+  * CALL to MIPS's CallACK handler, which then dropped the message.
+- * Callers now pass MSG_TYPE_* directly via sunxi_cpu_comm_send_intr_to_mips.
++ * Callers now pass MSG_TYPE_* directly to sunxi_cpu_comm_msgbox_tx_send().
+  * The constant is gone — do not re-introduce. */
+ 
+ /* pcpu_comm_dev allocation */
+@@ -779,8 +779,9 @@
+ unsigned long  getShareSeqR(u32 cpu, u32 dir);
+ unsigned long  getShareSeqW(u32 cpu, u32 dir);
+ 
+-/* export for other modules (tvtop, decd, etc.) */
+-int sunxi_cpu_comm_send_intr_to_mips(u32 msg_type, u32 type, u32 value);
++/* the MIPS doorbell: room first, then publish, then the word (cpu_comm_hw.c) */
++int  sunxi_cpu_comm_msgbox_tx_reserve(u32 type, unsigned long *flags);
++void sunxi_cpu_comm_msgbox_tx_send(u32 type, unsigned long flags);
+ 
+ /* H713 direct msgbox IRQ handler (replaces mailbox framework) */
+ int  cpu_comm_msgbox_request_irq(int irq, void *callback);
+diff -ruN a/drivers/soc/sunxi/cpu_comm/cpu_comm_hw.c b/drivers/soc/sunxi/cpu_comm/cpu_comm_hw.c
+--- a/drivers/soc/sunxi/cpu_comm/cpu_comm_hw.c
++++ b/drivers/soc/sunxi/cpu_comm/cpu_comm_hw.c
+@@ -19,6 +19,7 @@
+ #include <linux/delay.h>
+ #include <linux/workqueue.h>
+ #include <linux/interrupt.h>
++#include <linux/spinlock.h>
+ #include <linux/soc/sunxi/h713-cpu-comm.h>
+ #include "cpu_comm.h"
+ 
+@@ -1398,7 +1399,8 @@
+ }
+ 
+ /*
+- * sunxi_cpu_comm_send_intr_to_mips — ring the MIPS doorbell.
++ * The MIPS doorbell: sunxi_cpu_comm_msgbox_tx_reserve() and
++ * sunxi_cpu_comm_msgbox_tx_send().
+  *
+  * The doorbell word is the message type and nothing else. The firmware's
+  * msgbox LISR at 0x8b121698 drains the FIFO and hands the raw word to
+@@ -1410,25 +1412,62 @@
+  * and silently drops anything else. So a CALL is doorbell 0x00000000.
+  * There is no msg_type<<16 field and no intr_type field — an earlier
+  * comment here described such a packing, which this firmware does not
+- * parse. @type is retained for call-site compatibility and is not sent.
++ * parse.
+  *
+- * @msg_type: 0=CALL, 1=RETURN, 2=CALL_ACK, 3=RETURN_ACK
+- * @type:     stock intr_type; not part of the wire format, ignored
+- * @value:    payload value (unused in current path)
++ * A send is two steps, and their order is the point (0357):
+  *
+- * Returns 0 when the word was written, -ENODEV when the msgbox is not
+- * mapped, and -EBUSY when the TX FIFO is full - in that last case the word
+- * would have been lost without a trace, so it is not written at all.
++ *   1. sunxi_cpu_comm_msgbox_tx_reserve() takes msgbox_tx_lock and reads
++ *      the TX FIFO count. With room it returns 0 and keeps the lock.
++ *   2. The caller publishes its message in the shared sequence header (the
++ *      "sent" bit) and calls sunxi_cpu_comm_msgbox_tx_send(), which writes
++ *      the word and drops the lock.
++ *
++ * Without room, or without a msgbox, step 1 returns -EBUSY or -ENODEV with
++ * the lock dropped, and the caller publishes nothing - a word written into
++ * a full FIFO would be lost without a trace. Until 0357 the count was read
++ * after the "sent" bit was set, so a refusal had to take a published
++ * message back, and that cannot be undone once the firmware, still draining
++ * the words that fill the FIFO, has looked at the header.
++ *
++ * The firmware is the one reader of this FIFO, so behind our back the count
++ * can only fall: room seen under the lock is still there at the write. The
++ * lock keeps two senders from sharing one count.
++ *
++ * Between the two steps the caller holds a spinlock with interrupts off:
++ * a few stores into the sequence header, nothing that sleeps or waits.
++ *
++ * @type: the wire word, MSG_TYPE_* (0=CALL, 1=RETURN, 2=CALL_ACK,
++ *        3=RETURN_ACK)
+  */
+-int sunxi_cpu_comm_send_intr_to_mips(u32 msg_type, u32 type, u32 value)
++static DEFINE_SPINLOCK(msgbox_tx_lock);
++
++int sunxi_cpu_comm_msgbox_tx_reserve(u32 type, unsigned long *flags)
+ {
+-	u32 raw, fifo;
++	u32 fifo;
+ 
+ 	if (!msgbox_ctrl_base) {
+ 		pr_err("cpu_comm: msgbox not mapped, can't send intr!\n");
+ 		return -ENODEV;
+ 	}
+ 
++	spin_lock_irqsave(&msgbox_tx_lock, *flags);
++
++	fifo = readl(msgbox_ctrl_base + H713_MSGBOX_TX_FIFO);
++	if (fifo >= H713_MSGBOX_TX_FIFO_DEPTH) {
++		spin_unlock_irqrestore(&msgbox_tx_lock, *flags);
++		pr_warn_ratelimited("cpu_comm: msgbox tx fifo full (%u), %s not sent\n",
++				    fifo, cpu_comm_msgbox_type_name(type & 0x3));
++		return -EBUSY;
++	}
++
++	return 0;
++}
++
++/* Step 2: the word. Called with the lock of step 1 held, and drops it. */
++void sunxi_cpu_comm_msgbox_tx_send(u32 type, unsigned long flags)
++{
++	u32 raw;
++
+ 	/*
+ 	 * 2026-09-01 arm64-Merge: Das Wort auf dem Draht ist der blanke
+ 	 * Nachrichtentyp, nichts sonst — aus dem Dispatcher der Firmware bei
+@@ -1437,17 +1476,16 @@
+ 	 * für einen frischen CALL 0x00000002 = CALL_ACK, und die Firmware
+ 	 * verwarf ihn.
+ 	 *
+-	 * Argument order - ours diverges from the vendor's on purpose, and it
+-	 * stays that way (AP3s section 4). The vendor prototype is
++	 * Arguments (AP3s section 4). The vendor's function is
+ 	 * sunxi_cpu_comm_send_intr_to_mips(type, target, ack): argument 1 is
+ 	 * the word that goes on the wire, argument 2 is only validated against
+ 	 * CPU_MIPS = 2, and cpu_comm_dev.ko calls it as
+ 	 * send_intr_to_mips(dir, 2, 0) (SendCommLow @0xCEEC, SendAckLow
+-	 * @0xD9B0). Ours takes the wire word from argument 2 (@type) and reads
+-	 * argument 1 as the sender, which is what every call site here passes.
+-	 * Do not move to the vendor order without moving the call sites in the
+-	 * same patch: that is the 2026-04-16 dead end, where every doorbell
+-	 * became 0x2 = CALL_ACK and the firmware dropped it.
++	 * @0xD9B0). Until 0357 ours carried that name with another order, the
++	 * sender in argument 1 and the wire word in argument 2. The two
++	 * functions here take the wire word as @type and nothing else. The
++	 * dead end to remember is 2026-04-16, where every doorbell became
++	 * 0x2 = CALL_ACK and the firmware dropped it.
+ 	 *
+ 	 * Dazu der TX_IRQ_EN-Puls: die H713-Msgbox ist flankengetriggert,
+ 	 * nicht pegelgetriggert wie die des H6. MSG_DATA allein lässt die
+@@ -1466,22 +1504,16 @@
+ 	 */
+ 	raw = type & 0x3;
+ 
+-	fifo = readl(msgbox_ctrl_base + H713_MSGBOX_TX_FIFO);
+-	if (fifo >= H713_MSGBOX_TX_FIFO_DEPTH) {
+-		pr_warn_ratelimited("cpu_comm: msgbox tx fifo full (%u), %s not sent\n",
+-				    fifo, cpu_comm_msgbox_type_name(raw));
+-		return -EBUSY;
+-	}
+-
+ 	writel(raw, msgbox_ctrl_base + H713_MSGBOX_TX_DATA);
+ 	writel(H713_MSGBOX_TX_IRQ_BIT, msgbox_ctrl_base + H713_MSGBOX_TX_IRQ_EN);
+ 	udelay(10);
+ 	writel(0, msgbox_ctrl_base + H713_MSGBOX_TX_IRQ_EN);
+ 
++	spin_unlock_irqrestore(&msgbox_tx_lock, flags);
++
+ 	pr_debug("cpu_comm: msgbox tx raw=0x%08x (%s), fifo now %u\n",
+ 			    raw, cpu_comm_msgbox_type_name(raw),
+ 			    readl(msgbox_ctrl_base + H713_MSGBOX_TX_FIFO));
+-	return 0;
+ }
+ 
+ /*
+diff -ruN a/drivers/soc/sunxi/cpu_comm/cpu_comm_proto.c b/drivers/soc/sunxi/cpu_comm/cpu_comm_proto.c
+--- a/drivers/soc/sunxi/cpu_comm/cpu_comm_proto.c
++++ b/drivers/soc/sunxi/cpu_comm/cpu_comm_proto.c
+@@ -92,7 +92,7 @@
+ /*
+  * Writes message metadata into a shared-memory FIFO slot,
+  * then triggers either local processing (queueAction) or
+- * remote interrupt (sunxi_cpu_comm_send_intr_to_mips).
++ * remote interrupt (sunxi_cpu_comm_msgbox_tx_send).
+  *
+  * @seq:    pointer to share sequence structure
+  * @slot:   FIFO slot index
+@@ -107,7 +107,9 @@
+ int SendCommLow(u8 *seq, u32 slot, u8 type, u32 param, u32 sem_ref)
+ {
+ 	u8 src, dst, dir;
+-	u32 cur_cpu;
++	u32 cur_cpu, comm_type;
++	unsigned long flags;
++	int ret;
+ 
+ 	if (WARN_ON(!seq))
+ 		return -EINVAL;
+@@ -123,6 +125,26 @@
+ 	if (WARN_ON(dir > 1 || slot >= FIFO_DEFAULT_CAP))
+ 		return -EINVAL;
+ 
++	/*
++	 * The doorbell word of a remote message. MIPS firmware
++	 * cpu_comm_msg_cb (sub_8B12254C, trid_cpucomm_hal.c:18) dispatches on
++	 * it: 0=CALL, 1=RETURN, 2=CALL_ACK, 3=RETURN_ACK. dir==0 means a
++	 * fresh forward CALL, dir==1 means a RETURN response.
++	 */
++	comm_type = (dir == 0) ? MSG_TYPE_CALL : MSG_TYPE_RETURN;
++
++	/*
++	 * A remote message needs room for that word, and this is settled
++	 * before anything is written into the sequence header: a message the
++	 * receiver can see must not be one we then fail to announce (0357).
++	 * From here to the word the msgbox TX lock is held.
++	 */
++	if (dst != src) {
++		ret = sunxi_cpu_comm_msgbox_tx_reserve(comm_type, &flags);
++		if (ret)
++			return ret;
++	}
++
+ 	/* Fill message metadata */
+ 	seq[16] = slot;		/* sequence number */
+ 	*(u32 *)(seq + 20) = param;
+@@ -142,22 +164,14 @@
+ 	seq[8] |= MSG_FLAG_SENT;
+ 	dmb(ish);
+ 
+-	/* Wait for flag acknowledgement */
+-	while (!(seq[8] & MSG_FLAG_SENT))
+-		;
+-
+-	/* Send interrupt to MIPS via msgbox.
+-	 * MIPS firmware cpu_comm_msg_cb (sub_8B12254C, trid_cpucomm_hal.c:18)
+-	 * dispatches based on the low-16 bits (comm_type):
+-	 *   0=CALL, 1=RETURN, 2=CALL_ACK, 3=RETURN_ACK
+-	 * dir==0 means a fresh forward CALL, dir==1 means a RETURN response.
+-	 * High-16 is the sender CPU (ARM=0). Mapping is direct. */
+-	{
+-		u32 comm_type = (dir == 0) ? MSG_TYPE_CALL : MSG_TYPE_RETURN;
+-
+-		return sunxi_cpu_comm_send_intr_to_mips(0 /*sender=ARM*/,
+-							comm_type, 0);
+-	}
++	/*
++	 * The read-back loop that stood here (spin while the bit reads as
++	 * not set) is gone. It could only ever spin if the receiver had
++	 * already cleared the bit, that is, taken the message - and under
++	 * the lock nothing may spin.
++	 */
++	sunxi_cpu_comm_msgbox_tx_send(comm_type, flags);
++	return 0;
+ }
+ 
+ /* Release the wait object of a call, if one was allocated */
+@@ -173,8 +187,8 @@
+ }
+ 
+ /*
+- * A message that was not acknowledged, or that never left: take the "sent"
+- * bit and the wait object back. The call slot is not put back -- the
++ * A message that went out and was not acknowledged: take the "sent" bit and
++ * the wait object back. The call slot is not put back -- the
+  * receiver returns it to the pool (Comm_ReleaseFreeCall), and we do not
+  * write into that pool behind its back.
+  */
+@@ -595,14 +609,18 @@
+ 	 * full msgbox FIFO, -ENODEV without a msgbox), no ACK can follow:
+ 	 * waiting for one would hold the caller for SEND_TIMEOUT_JIFFIES and
+ 	 * then report a timeout instead of the cause.
++	 *
++	 * A refused message was never published: SendCommLow() settles the
++	 * room for the doorbell word before it writes the sequence header
++	 * (0357). So only the wait object goes back; the "sent" bit of the
++	 * share sequence is not this message's and is left alone.
+ 	 */
+ 	ret = SendCommLow(share_seq_w, (u32)slot_idx, msg_type, session_id,
+ 			  cc_ref(sem_ptr + 16));
+ 	if (ret) {
+ 		pr_err_ratelimited("cpu_comm: SendComm2CPUEx: not sent (%d) (cpu=%u session=0x%08x)\n",
+ 				   ret, dst_cpu, session_id);
+-		cpu_comm_send_take_back(share_seq_w, direction, dst_cpu,
+-					wait_ptr);
++		cpu_comm_send_release_wait(direction, dst_cpu, wait_ptr);
+ 		goto out_up_sem;
+ 	}
+ 
+@@ -720,7 +738,8 @@
+ {
+ 	u8 *seq = data;
+ 	u8 src, dst, dir;
+-	u32 cur_cpu;
++	u32 cur_cpu, ack_type;
++	unsigned long flags;
+ 
+ 	if (WARN_ON(!seq))
+ 		return;
+@@ -740,6 +759,26 @@
+ 		return;
+ 	}
+ 
++	dir = seq[2];
++
++	/*
++	 * The doorbell word. MIPS dispatches case 2 (CALL_ACK) ->
++	 * sub_8B11F4F0 or case 3 (RETURN_ACK) -> sub_8B11F6D8.
++	 */
++	ack_type = (dir == 0) ? MSG_TYPE_CALL_ACK : MSG_TYPE_RETURN_ACK;
++
++	/*
++	 * Room for the word of a remote ACK first, as in SendCommLow()
++	 * (0357). Without room nothing is written, and the reserve function
++	 * has said why. The "sent" flag is cleared on the other side when
++	 * the ACK is taken (the check above passes on every ACK of a running
++	 * system, and our ack_action() does the same for the other
++	 * direction); a flag set without a doorbell would stay, and every
++	 * later ACK would stop at that check. So it is not set at all.
++	 */
++	if (dst != src && sunxi_cpu_comm_msgbox_tx_reserve(ack_type, &flags))
++		return;
++
+ 	/* Write ACK metadata to ACK-specific offsets */
+ 	seq[104] = (u8)a2;		/* sequence number */
+ 	*(u32 *)(seq + 108) = a4;	/* param */
+@@ -748,44 +787,16 @@
+ 
+ 	dmb(ish);
+ 
+-	dir = seq[2];
+-
+ 	if (dst == src) {
+ 		/* Local ACK - dispatch directly */
+-		u32 ack_type = (dir == 0) ? MSG_TYPE_CALL_ACK : MSG_TYPE_RETURN_ACK;
+-
+ 		queueAction(ack_type, getCurCPUID(0));
+ 	} else {
+ 		/* Remote ACK - set sent flag and notify MIPS */
+ 		seq[105] |= 4;	/* sent flag */
+ 		dmb(ish);
+ 
+-		while (!(seq[105] & 4))
+-			;
+-
+-		{
+-			u32 ack_type = (dir == 0) ? MSG_TYPE_CALL_ACK
+-						  : MSG_TYPE_RETURN_ACK;
+-
+-			/* Same encoding as forward path: high-16=sender, low-16=comm_type.
+-			 * MIPS dispatches case 2 (CALL_ACK) -> sub_8B11F4F0 or
+-			 * case 3 (RETURN_ACK) -> sub_8B11F6D8. */
+-			if (sunxi_cpu_comm_send_intr_to_mips(0 /*sender=ARM*/,
+-							     ack_type, -1)) {
+-				/*
+-				 * The doorbell did not go out, and the send
+-				 * function has said why. The flag is cleared
+-				 * on the other side when the ACK is taken (the
+-				 * check above passes on every ACK of a running
+-				 * system, and our ack_action() does the same
+-				 * for the other direction). Without a doorbell
+-				 * that never happens, and every later ACK
+-				 * would stop at that check.
+-				 */
+-				seq[105] &= ~4;
+-				dmb(ish);
+-			}
+-		}
++		/* no read-back loop under the lock, see SendCommLow() */
++		sunxi_cpu_comm_msgbox_tx_send(ack_type, flags);
+ 	}
+ }
+ 
