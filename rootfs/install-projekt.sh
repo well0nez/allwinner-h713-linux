@@ -34,6 +34,8 @@
 #       and h713-osd (cross-built) + unit (enabled) + osd.conf - the overlays over the picture
 #   5j. h713-cpufreq + unit (enabled) - schedutil's rate limit and the GPU's interrupt threads
 #       out of the real-time class, once per boot (replaces the tmpfiles line of 11.10.)
+#   5j2. h713-splash + unit (enabled) - the boot logo drawn into the framebuffer again after the kernel console has cleared it,
+#       until the input page opens; does nothing without a /boot/bootlogo.bmp of the framebuffer's size
 #   5k. h713-lamp + unit (enabled) - the lamp mode kept in /etc/h713/lamp.conf, set at boot;
 #       does nothing on a board without lamp modes (all but the L018)
 #
@@ -74,6 +76,7 @@ H713_POWER_SRC=${H713_POWER_SRC:-$PROJECT_ROOT/userspace/h713-power}
 H713_KEYS_SRC=${H713_KEYS_SRC:-$PROJECT_ROOT/userspace/h713-keys}
 H713_OSD_SRC=${H713_OSD_SRC:-$PROJECT_ROOT/userspace/h713-osd}
 H713_OSD_BIN=${H713_OSD_BIN:-$H713_OSD_SRC/h713-osd.aarch64-linux-gnu}
+H713_SPLASH_SRC=${H713_SPLASH_SRC:-$PROJECT_ROOT/userspace/h713-splash}
 H713_SETTINGS_SRC=${H713_SETTINGS_SRC:-$PROJECT_ROOT/userspace/h713-settings}
 H713_SETTINGS_BIN=${H713_SETTINGS_BIN:-$H713_SETTINGS_SRC/h713-settings.aarch64-linux-gnu}
 H713_CPUFREQ_SRC=${H713_CPUFREQ_SRC:-$PROJECT_ROOT/userspace/h713-cpufreq}
@@ -412,6 +415,8 @@ check_sources() {
 	[[ -f "$H713_KS_SRC/99-h713-keystone.rules" ]] || { warn "missing: $H713_KS_SRC/99-h713-keystone.rules"; errors=1; }
 	[[ -x "$H713_FEATURES_SRC/h713-features" && -f "$H713_FEATURES_SRC/h713-features.service" ]] || \
 		{ warn "missing: h713-features or h713-features.service in $H713_FEATURES_SRC"; errors=1; }
+	[[ -x "$H713_SPLASH_SRC/h713-splash" && -f "$H713_SPLASH_SRC/h713-splash.service" && -f "$H713_SPLASH_SRC/splash.conf" ]] || \
+		{ warn "missing: h713-splash, h713-splash.service or splash.conf in $H713_SPLASH_SRC"; errors=1; }
 	[[ -x "$H713_CPUFREQ_SRC/h713-cpufreq" && -f "$H713_CPUFREQ_SRC/h713-cpufreq.service" ]] || \
 		{ warn "missing: h713-cpufreq or h713-cpufreq.service in $H713_CPUFREQ_SRC"; errors=1; }
 	[[ -x "$H713_LAMP_SRC/h713-lamp" && -f "$H713_LAMP_SRC/h713-lamp.service" ]] || \
@@ -544,6 +549,10 @@ if ((DRY_RUN)); then
     5j. h713-cpufreq
        h713-cpufreq -> /usr/local/sbin/, h713-cpufreq.service enabled (rate limit 20 ms, GPU
        interrupt threads SCHED_OTHER - the table in the script)
+    5j2. h713-splash
+       h713-splash -> /usr/local/sbin/, h713-splash.service enabled, splash.conf -> /etc/h713/ (draws the
+       boot logo again after the kernel console clears it; nothing without /boot/bootlogo.bmp of the
+       framebuffer's size)
     5k. h713-lamp
        h713-lamp -> /usr/local/sbin/, h713-lamp.service enabled (sets the mode kept in
        /etc/h713/lamp.conf; nothing on a board without lamp modes)
@@ -912,6 +921,15 @@ install -m 0755 "$H713_CPUFREQ_SRC/h713-cpufreq" "$TREE/usr/local/sbin/h713-cpuf
 install -m 0644 "$H713_CPUFREQ_SRC/h713-cpufreq.service" "$TREE/etc/systemd/system/h713-cpufreq.service"
 ln -sfn ../h713-cpufreq.service "$TREE/etc/systemd/system/multi-user.target.wants/h713-cpufreq.service"
 info "/usr/local/sbin/h713-cpufreq, h713-cpufreq.service enabled"
+
+# --- 5j2. h713-splash: the boot logo kept on the wall through the kernel console's takeover ---
+say "h713-splash"
+install -m 0755 "$H713_SPLASH_SRC/h713-splash" "$TREE/usr/local/sbin/h713-splash"
+install -m 0644 "$H713_SPLASH_SRC/h713-splash.service" "$TREE/etc/systemd/system/h713-splash.service"
+[[ -f "$TREE/etc/h713/splash.conf" ]] || install -D -m 0644 "$H713_SPLASH_SRC/splash.conf" "$TREE/etc/h713/splash.conf"
+install -d "$TREE/etc/systemd/system/sysinit.target.wants"
+ln -sfn ../h713-splash.service "$TREE/etc/systemd/system/sysinit.target.wants/h713-splash.service"
+info "/usr/local/sbin/h713-splash, h713-splash.service enabled, /etc/h713/splash.conf"
 
 # --- 5k. h713-lamp: the lamp mode kept across boots (lamp and fan together, the L018) ---
 say "h713-lamp"

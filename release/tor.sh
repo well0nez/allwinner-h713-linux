@@ -10,6 +10,7 @@ cd "$(dirname "$0")/.."
 rc=0
 python3 release/sperr-scan.py . > /tmp/tor-sperr.$$ 2>&1 || { rc=1; grep -E "FUND|harte" /tmp/tor-sperr.$$; }
 tail -1 /tmp/tor-sperr.$$; rm -f /tmp/tor-sperr.$$
+if [[ "${1:-}" == "--tests" ]]; then python3 -m unittest discover -s userspace/h713-splash/tests > /tmp/tor-tests.$$ 2>&1 || { rc=1; tail -5 /tmp/tor-tests.$$; }; grep -E "^Ran|^OK|^FAILED" /tmp/tor-tests.$$ | sed 's/^/h713-splash: /'; rm -f /tmp/tor-tests.$$; fi
 python3 release/doku-index.py --pruefen || rc=1
 # h713-wifi's fallback (station mode: no address -> an access point of its own): the real script against stand-ins, stdlib only, ~7 s
 if [[ "${1:-}" == "--tests" ]]; then python3 -m unittest discover -s rootfs/tests -p 'test_wifi_*.py' > /tmp/tor-tests.$$ 2>&1 || { rc=1; tail -5 /tmp/tor-tests.$$; }; grep -E "^Ran|^OK|^FAILED" /tmp/tor-tests.$$ | sed 's/^/h713-wifi: /'; rm -f /tmp/tor-tests.$$; fi

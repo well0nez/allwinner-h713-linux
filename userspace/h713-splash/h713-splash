@@ -1,0 +1,263 @@
+#!/usr/bin/env python3
+"""h713-splash -- keep the boot logo on the wall through the kernel console's takeover.
+
+U-Boot draws /boot/bootlogo.bmp. When the display driver registers its framebuffer, the kernel console takes the screen: a black
+picture with a blinking cursor until the first program draws (the input page, some seconds later). This draws the logo into the
+framebuffer again as soon as it exists, hides the console's cursor and, unless told not to, lowers the console log level so that no
+kernel message is printed over the logo. h713-tv draws over it when its page opens.
+
+The logo is read from a cache the first time it is converted, not from the BMP: the BMP lies on /boot, which is mounted after the
+framebuffer appears on some boards, and converting it takes about 0.4 s of cursor. So the first draw is the cache's, and the BMP is
+checked afterwards: a logo that has changed is drawn at once if the boot is still early, and in either case cached for the next boot.
+
+  /etc/h713/splash.conf     hold = yes | no           (default yes: no = this does nothing)
+                            quiet_console = yes | no  (default yes: console log level 1)
+
+The logo has to be an uncompressed 24-bit BMP of the framebuffer's size (1280x720 on the boards that show one); the framebuffer has
+to be 32 bits per pixel. Anything else is left alone, with one line in the journal. Never fails the boot: the exit code is 0.
+$H713_SPLASH_* replace the paths (the tests).
+"""
+
+import json
+import os
+import struct
+import sys
+import time
+
+FB = os.environ.get("H713_SPLASH_FB", "/dev/fb0")
+SYSFB = os.environ.get("H713_SPLASH_SYSFB", "/sys/class/graphics/fb0")
+BMP = os.environ.get("H713_SPLASH_BMP", "/boot/bootlogo.bmp")
+CACHE = os.environ.get("H713_SPLASH_CACHE", "/var/lib/h713-splash")
+CONF = os.environ.get("H713_SPLASH_CONF", "/etc/h713/splash.conf")
+PRINTK = os.environ.get("H713_SPLASH_PRINTK", "/proc/sys/kernel/printk")
+TTYS = os.environ.get("H713_SPLASH_TTYS", "/dev/tty0").split()
+UPTIME = os.environ.get("H713_SPLASH_UPTIME", "/proc/uptime")
+LATE = float(os.environ.get("H713_SPLASH_LATE", "8.0"))        # after this, a changed logo is only cached: a page may be up
+WAIT_FB = float(os.environ.get("H713_SPLASH_WAIT_FB", "15"))
+WAIT_BMP = float(os.environ.get("H713_SPLASH_WAIT_BMP", "8"))
+MOUNTPOINT = os.environ.get("H713_SPLASH_MOUNTPOINT", os.path.dirname(BMP))
+WAIT_CACHE = float(os.environ.get("H713_SPLASH_WAIT_CACHE", "5"))   # a root file system that is still read-only: try again for this long
+
+
+SEEN = None     # uptime at which the framebuffer was found, for the journal line
+
+
+def uptime():
+    with open(UPTIME) as fh:
+        return float(fh.read().split()[0])
+
+
+def config(path=None):
+    """hold and quiet_console, the defaults where the file is silent or missing."""
+    cfg = {"hold": True, "quiet_console": True}
+    try:
+        with open(path or CONF) as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        return cfg
+    for line in lines:
+        key, sign, value = [p.strip() for p in line.split("#", 1)[0].partition("=")]
+        if sign and key in cfg:
+            cfg[key] = value.lower() not in ("no", "false", "0", "off")
+    return cfg
+
+
+def read_text(path):
+    try:
+        with open(path) as fh:
+            return fh.read().strip()
+    except OSError:
+        return None
+
+
+def geometry():
+    """(width, height, stride) of the framebuffer when it is a 32 bpp one, else None."""
+    size, bpp, stride = (read_text(os.path.join(SYSFB, n)) for n in ("virtual_size", "bits_per_pixel", "stride"))
+    try:
+        w, h = (int(x) for x in size.split(","))
+        if int(bpp) != 32 or int(stride) < w * 4:
+            return None
+        return w, h, int(stride)
+    except (AttributeError, ValueError, TypeError):
+        return None
+
+
+def convert(geo):
+    """The BMP as the framebuffer's picture (XRGB8888, stride padded), or None after a message."""
+    w, h, stride = geo
+    with open(BMP, "rb") as fh:
+        d = fh.read()
+    if len(d) < 54 or d[:2] != b"BM":
+        print("splash: %s is not a BMP, left alone" % BMP)
+        return None
+    off, hdr = struct.unpack("<II", d[10:14] + d[14:18])
+    bw, bh, _planes, bpp, comp = struct.unpack("<iiHHI", d[18:34])
+    if hdr < 40 or off < 14 + hdr:
+        print("splash: %s has a header that does not add up, left alone" % BMP)
+        return None
+    if bpp != 24 or comp != 0 or (bw, abs(bh)) != (w, h):
+        print("splash: %s is %dx%d, %d bpp, compression %d; the framebuffer is %dx%d and needs an uncompressed 24-bit BMP: left alone"
+              % (BMP, bw, abs(bh), bpp, comp, w, h))
+        return None
+    rowb = (w * 3 + 3) & ~3
+    if len(d) < off + rowb * h:
+        print("splash: %s is shorter than its header says, left alone" % BMP)
+        return None
+    out = bytearray(stride * h)
+    for y in range(h):
+        src = off + (y if bh < 0 else h - 1 - y) * rowb        # a BMP with a positive height is stored bottom row first
+        row = d[src:src + w * 3]
+        line = bytearray(stride)
+        line[0:w * 4:4] = row[0::3]                            # B, G, R, then the unused byte
+        line[1:w * 4:4] = row[1::3]
+        line[2:w * 4:4] = row[2::3]
+        out[y * stride:(y + 1) * stride] = line
+    return bytes(out)
+
+
+def signature():
+    """What the cache has to agree with: the BMP's size and modification time."""
+    try:
+        st = os.stat(BMP)
+    except OSError:
+        return None
+    return {"size": st.st_size, "mtime_ns": st.st_mtime_ns}
+
+
+def cache_read(geo):
+    """The cached picture and the BMP signature it was made from, or (None, None)."""
+    try:
+        with open(os.path.join(CACHE, "logo.json")) as fh:
+            meta = json.load(fh)
+        with open(os.path.join(CACHE, "logo.xrgb"), "rb") as fh:
+            img = fh.read()
+    except (OSError, ValueError):
+        return None, None
+    if not isinstance(meta, dict) or meta.get("geometry") != list(geo) or len(img) != geo[1] * geo[2]:
+        return None, None
+    return img, meta.get("bmp")
+
+
+def cache_write(geo, img, sig):
+    """Write the cache; where the root file system is still read-only, try again for a few seconds."""
+    deadline = time.monotonic() + WAIT_CACHE
+    while True:
+        try:
+            os.makedirs(CACHE, exist_ok=True)
+            for name, data, mode in (("logo.xrgb", img, "wb"), ("logo.json", json.dumps({"geometry": list(geo), "bmp": sig}), "w")):
+                with open(os.path.join(CACHE, name + ".new"), mode) as fh:
+                    fh.write(data)
+                os.replace(os.path.join(CACHE, name + ".new"), os.path.join(CACHE, name))
+            return True
+        except OSError as err:
+            if time.monotonic() >= deadline:
+                print("splash: cache not written: %s" % err)
+                return False
+            time.sleep(0.5)
+
+
+def cache_drop():
+    """The logo the cache was made from is gone or unusable: the cache must not draw it on the next boot either."""
+    for name in ("logo.xrgb", "logo.json"):
+        try:
+            os.unlink(os.path.join(CACHE, name))
+        except OSError:
+            pass
+
+
+def hide_cursor():
+    for tty in TTYS:
+        try:        # O_NOCTTY: this must not become the unit's controlling terminal
+            fd = os.open(tty, os.O_WRONLY | os.O_NOCTTY)
+            try:
+                os.write(fd, b"\033[?25l")
+            finally:
+                os.close(fd)
+        except OSError:
+            pass
+
+
+def quiet_console():
+    try:
+        with open(PRINTK, "w") as fh:
+            fh.write("1 4 1 7")
+    except OSError as err:
+        print("splash: console log level: %s" % err)
+
+
+def draw(img):
+    fd = os.open(FB, os.O_WRONLY | os.O_NOCTTY)
+    try:
+        done = 0
+        while done < len(img):
+            n = os.write(fd, img[done:])
+            if n <= 0:
+                break
+            done += n
+    finally:
+        os.close(fd)
+    if done < len(img):
+        print("splash: only %d of %d bytes written to %s" % (done, len(img), FB))
+    else:
+        print("splash: logo drawn at uptime %.2f s (framebuffer seen at %.2f s)" % (uptime(), SEEN if SEEN is not None else -1))
+
+
+def main():
+    global SEEN
+    cfg = config()
+    if not cfg["hold"]:
+        print("splash: hold = no, nothing to do")
+        return 0
+    try:
+        deadline = time.monotonic() + WAIT_FB
+        geo = None
+        while geo is None and time.monotonic() < deadline:
+            geo = geometry() if os.path.exists(FB) else None
+            if geo is None:
+                time.sleep(0.01)
+        SEEN = uptime() if geo is not None else None
+        if geo is None:
+            print("splash: no 32 bpp framebuffer at %s, nothing to do" % FB)
+            return 0
+        img, cached_sig = cache_read(geo)       # read before the framebuffer is there: only the draw is left to do
+        hide_cursor()
+        if img is not None:
+            draw(img)
+            if cfg["quiet_console"]:
+                quiet_console()
+        # the BMP lies on /boot, which may not be mounted yet: look at it for a while
+        deadline = time.monotonic() + WAIT_BMP
+        sig = signature()
+        while sig is None and time.monotonic() < deadline:
+            time.sleep(0.1)
+            sig = signature()
+        if sig is None:
+            if img is None:
+                print("splash: no logo (%s) and no cache, nothing to draw" % BMP)
+            elif os.path.ismount(MOUNTPOINT):       # /boot is there and has no logo: the cache is of one that is gone
+                print("splash: no logo (%s): the cache was drawn this once and is dropped" % BMP)
+                cache_drop()
+            else:                                   # /boot did not come up in time: that may be a delay, keep what is good
+                print("splash: %s is not mounted after %g s, the cache is kept" % (MOUNTPOINT, WAIT_BMP))
+            return 0
+        if img is not None and sig == cached_sig:
+            return 0
+        new = convert(geo)
+        if new is None:
+            cache_drop()            # the logo on /boot is not one this can draw: do not draw an older one from the cache
+            return 0
+        late = uptime() >= LATE
+        if not late:
+            draw(new)                  # first: a read-only root file system can hold the cache write up for seconds
+            if cfg["quiet_console"] and img is None:
+                quiet_console()
+        cache_write(geo, new, sig)
+        if late:
+            print("splash: the logo has changed; cached for the next boot (a page may be up by now)")
+    except Exception as err:        # a splash must never cost the boot
+        print("splash: %s" % err)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
