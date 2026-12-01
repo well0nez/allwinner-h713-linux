@@ -34,7 +34,7 @@ a header line with the time and what runs (`20:47 - HDMI 1080p60`, `Kodi`), the 
 `select / OK open / BACK close`. h713-osd draws it (`launcher ...` on its socket, [h713-osd](h713-osd.md)); h713-keys is the
 controller. **Up/Down** move (no wrapping), **OK** does what the entry says and closes, **Back** and **Home** close, a
 **Power** press closes it and hands the press to [h713-power](h713-power.md) (a datagram `down`, `H713_KEYS_POWER`: h713-power starts the press, so a 3 s hold still powers off), volume,
-mute and focus work as always. It closes by itself after 90 s without a key, and at once when h713-osd no longer shows it (a restart
+mute and focus work as always. It closes by itself after 90 s without a key (`launcher_idle`), and at once when h713-osd no longer shows it (a restart
 under an open launcher): a move, and OK before it starts a row, must be answered `ok` by h713-osd, else the launcher is closed and the
 grab let go, and nothing is started blind. The other way round, when `h713-keys` itself restarts or crashes with the launcher open, it sends `launcher close` once as the service starts: otherwise the page would stay on the wall, with no instance holding the remote, and the keys would go to Kodi.
 
@@ -212,6 +212,7 @@ crust was the default; with the vendor firmware as the default (`0327`) the re-a
 | `repeat_delay`, `repeat_rate` | 600, 25 | how a held key repeats in Kodi (remote, keyboard, gamepad): the delay in ms (100..2000) and the repeats a second (0..100, 0 = none). cage's own numbers are the default. Not used by `h713-keys` itself: [h713-repeat](h713-repeat.md) (loaded into cage) and `h713-pad` read them when they start, so a change counts when Kodi and `h713-pad` are restarted; `h713-keys` only checks the range |
 | `input_keys` | (none) | kernel key names, separated by spaces |
 | `launcher_keys` | `KEY_HOMEPAGE` | kernel key names, separated by spaces; the keys that open and close the launcher. A remote with a Home key and a source key can leave `KEY_HOMEPAGE` to Kodi (its `browser_home` is its Home screen) and give the launcher to the source key, e.g. `KEY_RECORD`. `h713-settings` takes `KEY_HOMEPAGE` as its own Home (it closes everything); any other launcher key it knows by name (`KEY_RECORD`, `KEY_MENU`, `KEY_F3`, `KEY_F6`, `KEY_SEARCH`, `KEY_VOICECOMMAND`, `KEY_MICMUTE`: the names h713-keys accepts that the page gives no other meaning) closes the settings page into the launcher, as Back at the top does (the page holds the remote, so h713-keys cannot see the key); a name it does not know is a line on its stderr and the key does nothing there |
+| `launcher_idle` | `90` | seconds an open launcher waits for a key before it closes (0 to 86400); `0` keeps it open until a key is pressed, as the start page already does |
 | `on_start` | `launcher` | what the projector shows when it has started: `launcher`; `hdmi`; the id of an entry with a `unit` (`kodi`, `browser`, `desktop`: that mode, straight away); `last` (what ran when the box went off: the HDMI input, or the mode in `last-mode`; the launcher if nothing is kept). An unknown value is a warning and the default. See "The launcher at the start of the box" |
 
 A line it does not understand is a warning in the journal; the other lines still count. On a board without a

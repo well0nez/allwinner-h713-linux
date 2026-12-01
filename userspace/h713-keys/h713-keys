@@ -30,7 +30,7 @@ program ends with 0 (Back at the top); a mode unit that ends by itself (Kodi's E
 opens the launcher with "HDMI input" chosen. Home from a page and a mode ended on purpose (h713-mode hdmi, a sleep, the shutdown)
 open nothing. The mode that runs is remembered in /var/lib/h713-keys/last-mode for on_start = last.
 
-Configuration /etc/h713/keys.conf (volume_step, focus_steps, input_keys, on_start), read again when it changes.
+Configuration /etc/h713/keys.conf (volume_step, focus_steps, input_keys, launcher_idle, on_start), read again when it changes.
 Commands: run [--once], status. docs/tools/h713-keys.md.
 """
 
@@ -80,7 +80,8 @@ EVIOCGRAB = 0x40044590                      # _IOW('E', 0x90, int)
 SYSTEMCTL = shlex.split(os.environ.get("H713_KEYS_SYSTEMCTL", "systemctl"))
 POWER_SOCK = os.environ.get("H713_KEYS_POWER", "/run/h713-power.sock")
 TRACE = os.environ.get("H713_KEYS_TRACE") == "1"
-LAUNCHER_IDLE_S = 90                        # an open launcher closes after this long without a key
+LAUNCHER_IDLE_S = 90                        # an open launcher closes after this long without a key (keys.conf launcher_idle; 0 = never)
+LAUNCHER_IDLE_MAX = 86400                   # the largest launcher_idle keys.conf may set
 BOOT_FLAG = "run/h713-keys.booted"          # in /run: gone with every boot, stays through a standby and a restart of this service
 BOOT_WAIT_S = 180                           # how long after the start the launcher is tried: h713-osd and the picture come late
 BOOT_RETRY_S = 0.5                          # how often: h713-osd shows it as soon as h713-tv is up, ~4 s before the HDMI picture (17.10.2026)
@@ -100,7 +101,8 @@ SHOWN = {}                                  # command -> (time, answer) of check
 REPEAT = (500, 125)                         # ms: rc-core's, what the IR receiver repeats with (read 11.10., G-EU)
 REPEAT_LIMITS = {"repeat_delay": (100, 2000), "repeat_rate": (0, 100)}   # (smallest, largest): read by h713-repeat and h713-pad, not here
 LIMITS = {"volume_step": 20, "focus_steps": 100}      # the largest value keys.conf may set
-DEFAULTS = {"volume_step": "5", "focus_steps": "20", "input_keys": "", "launcher_keys": "KEY_HOMEPAGE", "on_start": "launcher"}   # no input key until one is chosen
+DEFAULTS = {"volume_step": "5", "focus_steps": "20", "input_keys": "", "launcher_keys": "KEY_HOMEPAGE", "on_start": "launcher",
+            "launcher_idle": str(LAUNCHER_IDLE_S)}                 # no input key until one is chosen
 
 
 def path(*parts):
@@ -149,6 +151,8 @@ class Config:
             elif key in REPEAT_LIMITS and value.isdigit() and REPEAT_LIMITS[key][0] <= int(value) <= REPEAT_LIMITS[key][1]:
                 values[key] = value
             elif key == "input_keys" and all(w in CODES for w in value.split()):
+                values[key] = value
+            elif key == "launcher_idle" and value.isdigit() and int(value) <= LAUNCHER_IDLE_MAX:
                 values[key] = value
             elif key == "launcher_keys" and value.split() and all(w in CODES for w in value.split()):
                 values[key] = value
@@ -435,6 +439,7 @@ class Launcher:
     def __init__(self):
         self.entries, self.sel, self.last, self.held, self.starting, self.rows = None, 0, 0.0, False, None, ""
         self.codes = {172}                   # the keys that open and close it (keys.conf launcher_keys; KEY_HOMEPAGE)
+        self.idle_s = LAUNCHER_IDLE_S        # it closes after this long without a key; 0 = it stays until a key is pressed (keys.conf launcher_idle)
         self.back = None                     # an `exec` entry with `return = launcher` that runs: {"entry", "proc"}
         self.reopen = None                   # the launcher is to open again: {"select", "until", "next"}
         self.started = float("-inf")         # when it last started a mode unit (the mode watch does not judge the switch)
@@ -627,8 +632,8 @@ class Launcher:
             if not s and self.entries is not None and now >= self.sig_next:
                 self.sig_next = now + SIGNAL_RECHECK_S
                 self.header_follow(devices)
-            if self.entries is not None and now - self.last > LAUNCHER_IDLE_S:
-                log("launcher closed: no key for %d s" % LAUNCHER_IDLE_S)
+            if self.entries is not None and self.idle_s and now - self.last > self.idle_s:
+                log("launcher closed: no key for %d s" % self.idle_s)
                 self.close(devices)
 
 
@@ -772,12 +777,14 @@ def run(once):
     devices, buf, rescan, told = {}, {}, 0.0, set()
     focus, launcher, modes = Focus(), Launcher(), Modes()
     launcher.codes = conf.launcher_codes()
+    launcher.idle_s = conf.number("launcher_idle")
     boot = None if os.path.exists(path(BOOT_FLAG)) else {"until": time.monotonic() + BOOT_WAIT_S, "next": 0.0,
                                                            "slept": time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()}
     while True:
         if time.monotonic() >= rescan:
             conf.load()
             launcher.codes = conf.launcher_codes()      # a changed launcher_keys counts at the next look, like the other keys.conf lines
+            launcher.idle_s = conf.number("launcher_idle")
             modes.rescan()
             want = remote_devices()
             for p in set(devices) - set(want):

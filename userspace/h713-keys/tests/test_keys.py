@@ -521,6 +521,32 @@ class KeysTest(unittest.TestCase):
     def test_launcher_keys_default_is_home(self):
         self.assertEqual(self.mod.Config().launcher_codes(), {172})
 
+    def test_launcher_idle_default_is_90_and_keys_conf_sets_it(self):
+        self.assertEqual(self.mod.Config().number("launcher_idle"), 90)
+        with open(os.path.join(self.root, "etc/h713/keys.conf"), "w") as f:
+            f.write("launcher_idle = 600\n")
+        self.assertEqual(self.mod.Config().number("launcher_idle"), 600)
+        with open(os.path.join(self.root, "etc/h713/keys.conf"), "w") as f:
+            f.write("launcher_idle = 0\n")
+        self.assertEqual(self.mod.Config().number("launcher_idle"), 0)
+
+    def test_launcher_idle_rejects_what_is_not_a_number_of_seconds(self):
+        for bad in ("-5", "soon", "", "86401"):
+            with open(os.path.join(self.root, "etc/h713/keys.conf"), "w") as f:
+                f.write("launcher_idle = %s\n" % bad)
+            self.assertEqual(self.mod.Config().number("launcher_idle"), 90, bad)
+
+    def test_a_launcher_with_launcher_idle_zero_stays_open(self):
+        self.launcher_d()
+        l = self.mod.Launcher()
+        fd = os.open(os.path.join(self.root, "dev/input/event1"), os.O_RDONLY | os.O_NONBLOCK)
+        l.open({"event1": fd})
+        l.idle_s = 0
+        l.last -= 100000
+        l.tick({"event1": fd})
+        self.assertIsNotNone(l.entries)
+        os.close(fd)
+
     def test_launcher_keys_rejects_an_unknown_name(self):
         with open(os.path.join(self.root, "etc/h713/keys.conf"), "w") as f:
             f.write("launcher_keys = KEY_NOPE\n")
@@ -733,7 +759,7 @@ class KeysTest(unittest.TestCase):
         self.launcher_d()
         conf, launcher = self.mod.Config(), self.mod.Launcher()
         self.mod.boot_launcher(launcher, {}, conf, self.start_state())
-        self.mod.LAUNCHER_IDLE_S = 0
+        launcher.idle_s = 0.001
         launcher.tick({})
         self.assertIsNotNone(launcher.entries)                       # a launcher opened by Home would be closed now
         launcher.key(103, 1, {})                                      # the first key: the idle limit counts from here
