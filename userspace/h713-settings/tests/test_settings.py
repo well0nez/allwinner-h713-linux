@@ -1639,6 +1639,31 @@ class Life(Base):
         b.keys("power")
         self.assertEqual(b.proc.wait(timeout=5), 11)                   # Power: h713-power is told
 
+    def test_page_exit_launcher_makes_home_end_in_the_launcher(self):
+        """keys.conf page_exit = launcher: Home is the launcher's key and ends the page with 0, as Back at the top does"""
+        b = self.box()
+        b.write("keys.conf", "page_exit = launcher\n")
+        b.start()
+        b.keys("home")
+        self.assertEqual(b.proc.wait(timeout=5), 0)
+        b = self.box()
+        b.write("keys.conf", "page_exit = launcher\n")
+        b.start("Picture")
+        b.keys("ok", "home")                                           # also from inside a row
+        self.assertEqual(b.proc.wait(timeout=5), 0)
+        b = self.box()
+        b.write("keys.conf", "page_exit = launcher\n")
+        b.start()
+        b.keys("power")
+        self.assertEqual(b.proc.wait(timeout=5), 11)                   # Power is still h713-power's
+
+    def test_page_exit_mode_or_nothing_keeps_home_and_idle_as_they_were(self):
+        b = self.box()
+        b.write("keys.conf", "page_exit = mode\n")
+        b.start()
+        b.keys("home")
+        self.assertEqual(b.proc.wait(timeout=5), 10)
+
     def test_back_inside_the_page_is_one_level_not_the_end(self):
         b = self.box().start("Sound")
         b.keys("ok", "back")                                           # rows -> areas
@@ -2024,6 +2049,13 @@ class Device(Base):
         self.assertEqual(b.proc.wait(timeout=8), 12)
         self.assertGreaterEqual(time.time() - t0, 1.5)
         self.assertIn("no key for 2 s", b.proc.stderr.read())
+
+    def test_page_exit_launcher_makes_an_idle_page_end_in_the_launcher(self):
+        b = self.box()
+        b.write("keys.conf", "page_exit = launcher\n")
+        b.start_device("Sound", idle=2)
+        self.assertEqual(b.proc.wait(timeout=8), 0)
+        self.assertIn("back to the launcher", b.proc.stderr.read())
 
     def test_every_drawing_can_be_kept_as_evidence(self):
         b = self.box()

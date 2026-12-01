@@ -102,7 +102,7 @@ REPEAT = (500, 125)                         # ms: rc-core's, what the IR receive
 REPEAT_LIMITS = {"repeat_delay": (100, 2000), "repeat_rate": (0, 100)}   # (smallest, largest): read by h713-repeat and h713-pad, not here
 LIMITS = {"volume_step": 20, "focus_steps": 100}      # the largest value keys.conf may set
 DEFAULTS = {"volume_step": "5", "focus_steps": "20", "input_keys": "", "launcher_keys": "KEY_HOMEPAGE", "on_start": "launcher",
-            "launcher_idle": str(LAUNCHER_IDLE_S)}                 # no input key until one is chosen
+            "launcher_idle": str(LAUNCHER_IDLE_S), "page_exit": "mode"}     # no input key until one is chosen; page_exit is read by the pages
 
 
 def path(*parts):
@@ -151,6 +151,8 @@ class Config:
             elif key in REPEAT_LIMITS and value.isdigit() and REPEAT_LIMITS[key][0] <= int(value) <= REPEAT_LIMITS[key][1]:
                 values[key] = value
             elif key == "input_keys" and all(w in CODES for w in value.split()):
+                values[key] = value
+            elif key == "page_exit" and value in ("mode", "launcher"):
                 values[key] = value
             elif key == "launcher_idle" and value.isdigit() and int(value) <= LAUNCHER_IDLE_MAX:
                 values[key] = value

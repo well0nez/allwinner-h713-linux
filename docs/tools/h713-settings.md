@@ -27,9 +27,9 @@ the launcher opens again** with Settings chosen - Back goes one level back, and 
 | Status | End |
 |---|---|
 | 0 | Back at the top level (a test run that ends at the end of its input is 0 too) |
-| 10 | Home: everything closes |
+| 10 | Home: everything closes (with `page_exit = launcher` in keys.conf Home ends with 0: the launcher opens again) |
 | 11 | Power: the page closes, h713-power has the press |
-| 12 | no key for `--idle` seconds (120) |
+| 12 | no key for `--idle` seconds (120) (with `page_exit = launcher`: 0, the launcher opens again) |
 | 13 | the picture did not come back in time (`H713_SETTINGS_PATIENCE`, 10 s) |
 | 14 | h713-osd does not answer |
 | 15 | SIGTERM or SIGINT |

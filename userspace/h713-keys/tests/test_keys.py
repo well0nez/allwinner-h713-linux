@@ -547,6 +547,13 @@ class KeysTest(unittest.TestCase):
         self.assertIsNotNone(l.entries)
         os.close(fd)
 
+    def test_page_exit_is_mode_or_launcher(self):
+        self.assertEqual(self.mod.Config().values["page_exit"], "mode")
+        for value, want in (("launcher", "launcher"), ("mode", "mode"), ("hdmi", "mode"), ("", "mode")):
+            with open(os.path.join(self.root, "etc/h713/keys.conf"), "w") as f:
+                f.write("page_exit = %s\n" % value)
+            self.assertEqual(self.mod.Config().values["page_exit"], want, value)
+
     def test_launcher_keys_rejects_an_unknown_name(self):
         with open(os.path.join(self.root, "etc/h713/keys.conf"), "w") as f:
             f.write("launcher_keys = KEY_NOPE\n")
