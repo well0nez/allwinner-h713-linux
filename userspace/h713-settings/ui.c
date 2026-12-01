@@ -326,6 +326,10 @@ static void build_icon(const char *name)
 
 			m_line(24 + 11 * cos(w), 24 + 11 * sin(w), 24 + 15 * cos(w), 24 + 15 * sin(w));
 		}
+	} else if (!strcmp(name, "bt")) {		/* the Bluetooth rune: a stem, a zigzag through it, and the two arrowheads */
+		static const double rune[] = { 15, 17, 33, 31, 24, 38, 24, 10, 33, 17, 15, 31 };
+
+		m_poly(rune, 6);
 	} else if (!strcmp(name, "wifi")) {
 		m_arc(24, 34.3, 20, -134.4, -45.6);
 		m_arc(24, 35.4, 13, -134, -46);

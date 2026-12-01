@@ -36,6 +36,7 @@
 #       out of the real-time class, once per boot (replaces the tmpfiles line of 11.10.)
 #   5k. h713-lamp + unit (enabled) - the lamp mode kept in /etc/h713/lamp.conf, set at boot;
 #       does nothing on a board without lamp modes (all but the L018)
+#   5l. h713-bt - pairing, connecting and forgetting Bluetooth devices over bluez (the settings page's Bluetooth area)
 #
 # What is NOT installed is any proprietary blob (107 §5). At the end there is a
 # guard that searches the tree afterwards and stops the run if one is in there
@@ -78,6 +79,7 @@ H713_SETTINGS_SRC=${H713_SETTINGS_SRC:-$PROJECT_ROOT/userspace/h713-settings}
 H713_SETTINGS_BIN=${H713_SETTINGS_BIN:-$H713_SETTINGS_SRC/h713-settings.aarch64-linux-gnu}
 H713_CPUFREQ_SRC=${H713_CPUFREQ_SRC:-$PROJECT_ROOT/userspace/h713-cpufreq}
 H713_LAMP_SRC=${H713_LAMP_SRC:-$PROJECT_ROOT/userspace/h713-lamp}
+H713_BT_SRC=${H713_BT_SRC:-$PROJECT_ROOT/userspace/h713-bt}
 # crust, built by release/build-all.sh from crust-h713/ - a build product of ours, not a vendor file,
 # so it is not in FORBIDDEN_NAMES. The name is the board's: the rootfs can be built without a board,
 # and a board's device tree names its own image (hy310-crust.bin). Standby only together with it.
@@ -367,6 +369,7 @@ check_sources() {
 		{ warn "missing: h713-cpufreq or h713-cpufreq.service in $H713_CPUFREQ_SRC"; errors=1; }
 	[[ -x "$H713_LAMP_SRC/h713-lamp" && -f "$H713_LAMP_SRC/h713-lamp.service" ]] || \
 		{ warn "missing: h713-lamp or h713-lamp.service in $H713_LAMP_SRC"; errors=1; }
+	[[ -x "$H713_BT_SRC/h713-bt" ]] || { warn "missing: h713-bt in $H713_BT_SRC"; errors=1; }
 	if [[ -n "$H713_BOARD" ]] && ! board_features >/dev/null; then errors=1; fi
 	if [[ -n "$H713_BOARD" ]] && ! board_hostname >/dev/null; then errors=1; fi
 	if [[ -n "$H713_BOARD" ]] && ! board_volume_curve >/dev/null; then errors=1; fi
@@ -495,6 +498,8 @@ if ((DRY_RUN)); then
     5k. h713-lamp
        h713-lamp -> /usr/local/sbin/, h713-lamp.service enabled (sets the mode kept in
        /etc/h713/lamp.conf; nothing on a board without lamp modes)
+    5l. h713-bt
+       h713-bt -> /usr/local/sbin/ (pair, connect and forget Bluetooth devices over bluetoothctl)
     6. blob guard
        Stop if one of these files is in the tree:
        ${FORBIDDEN_NAMES[*]}
@@ -844,6 +849,11 @@ install -m 0755 "$H713_LAMP_SRC/h713-lamp" "$TREE/usr/local/sbin/h713-lamp"
 install -m 0644 "$H713_LAMP_SRC/h713-lamp.service" "$TREE/etc/systemd/system/h713-lamp.service"
 ln -sfn ../h713-lamp.service "$TREE/etc/systemd/system/multi-user.target.wants/h713-lamp.service"
 info "/usr/local/sbin/h713-lamp, h713-lamp.service enabled"
+
+# --- 5l. h713-bt: Bluetooth devices from the settings page (bluez does the work; the controller comes up with Wi-Fi's modules) ---
+say "h713-bt"
+install -m 0755 "$H713_BT_SRC/h713-bt" "$TREE/usr/local/sbin/h713-bt"
+info "/usr/local/sbin/h713-bt"
 
 # --- 6. blob guard ---------------------------------------------------------
 blob_guard "$TREE"

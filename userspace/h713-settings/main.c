@@ -244,6 +244,31 @@ static void keys_choice(int k)
 	}
 }
 
+/*
+ * Rows come and go while the page is open (the Bluetooth area hides "Forget a device" with the last paired device, a snapshot read
+ * beside the page shows lists that were empty): the focus must stay on a row that is there, or the next key or the next draw would
+ * work on a row that does not exist.
+ */
+static void keep_focus_valid(void)
+{
+	struct area *a = &areas[v.area];
+	int n = visible_rows(a);
+	const struct row *r;
+
+	if (v.row > 0 && v.row >= n) {		/* not for an area with no visible row and the focus already on 0: that would redraw every pass */
+		v.row = row_of[v.area] = n ? n - 1 : 0;
+		dirty |= D_RIGHT | D_NOTE;
+	}
+	r = visible_row(a, v.row);
+	if (v.f != F_AREAS && !r) {			/* no visible row at all: back to the list of areas */
+		v.f = F_AREAS;
+		dirty |= D_ALL;
+	} else if ((v.f == F_CHOICE && (r->kind != R_CHOICE || v.choice >= r->n)) || (v.f == F_SLIDER && !r->over)) {
+		v.f = F_ROWS;
+		dirty |= D_RIGHT | D_NOTE;
+	}
+}
+
 static void keys_areas(int k)
 {
 	if (k == KE_UP && v.area > 0)
@@ -380,9 +405,11 @@ int main(int argc, char **argv)
 		bool changed = false;
 		int k, box[MAXBOX][4];
 
+		rows_hold = v.f == F_CHOICE;
 		rows_tick(&changed);
 		if (changed)
 			dirty |= D_RIGHT;
+		keep_focus_valid();
 		if (dirty) {
 			double t0 = now_ms(), t1;
 #ifdef H713_TEST

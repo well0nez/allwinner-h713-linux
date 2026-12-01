@@ -39,6 +39,26 @@ CONFIG_BT_HCIUART_H4=y
 # The stock BLE remote: bluez' HID over GATT hands its reports to the kernel through uhid.
 CONFIG_UHID=y
 
+# Bluetooth beyond the stock remote (the AIC8800's controller is dual-mode): classic HID (keyboards, mice, gamepads: HIDP), serial
+# (RFCOMM), network (BNEP), the gamepad drivers (Sony DualShock/DualSense, Nintendo Switch Pro and Joy-Con; Xbox pads over Bluetooth use
+# hid-microsoft, already built in), joydev for programs that read /dev/input/js*, and force feedback. A2DP needs no kernel option.
+CONFIG_BT_RFCOMM=y
+CONFIG_BT_RFCOMM_TTY=y
+CONFIG_BT_BNEP=y
+CONFIG_BT_BNEP_MC_FILTER=y
+CONFIG_BT_BNEP_PROTO_FILTER=y
+CONFIG_BT_HIDP=y
+CONFIG_INPUT_JOYDEV=y
+CONFIG_INPUT_JOYSTICK=y
+CONFIG_INPUT_FF_MEMLESS=y
+CONFIG_HID_SONY=y
+CONFIG_SONY_FF=y
+CONFIG_HID_PLAYSTATION=y
+CONFIG_PLAYSTATION_FF=y
+CONFIG_HID_NINTENDO=y
+CONFIG_NINTENDO_FF=y
+CONFIG_LEDS_CLASS_MULTICOLOR=y
+
 # Its microphone: report 0x1E (60 bytes every 8 ms, scrambled SBC) reaches userspace only through /dev/hidraw
 # (h713-mic, TODO 2.51).
 CONFIG_HIDRAW=y

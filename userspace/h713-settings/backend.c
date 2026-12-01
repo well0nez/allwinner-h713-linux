@@ -101,6 +101,25 @@ static void exec_tool(const char *const *argv)
 	_exit(127);
 }
 
+/* Is the tool there - the same lookup run() does, without starting it (a Python start is 0.2 s, and its answer does not matter here) */
+bool tool_present(const char *name)
+{
+	char path[512];
+	const char *list = getenv("PATH"), *p, *e;
+
+	if (p_bin && *p_bin) {
+		snprintf(path, sizeof(path), "%s/%s", p_bin, name);
+		return access(path, X_OK) == 0;
+	}
+	for (p = list && *list ? list : "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"; *p; p = *e ? e + 1 : e) {
+		e = p + strcspn(p, ":");
+		snprintf(path, sizeof(path), "%.*s/%s", (int)(e - p), p, name);
+		if (access(path, X_OK) == 0)
+			return true;
+	}
+	return false;
+}
+
 /* run a program and collect what it prints (stdout and stderr), at most timeout_ms; its exit status, -1 not run */
 int run(const char *const *argv, char *out, size_t n, int timeout_ms)
 {
@@ -162,6 +181,33 @@ int spawn(const char *const *argv)
 			dup2(nul, 1);
 		exec_tool(argv);
 	}
+	return pid;
+}
+
+/* started, not waited for, its output (stdout and stderr) to be read without blocking from *fd: the pid */
+int spawn_out(const char *const *argv, int *fd)
+{
+	int p[2];
+	pid_t pid;
+
+	if (pipe2(p, O_CLOEXEC))
+		return -1;
+	pid = fork();
+	if (pid < 0) {
+		close(p[0]);
+		close(p[1]);
+		return -1;
+	}
+	if (!pid) {
+		setpgid(0, 0);			/* its own group, so that the page can end the tool and what the tool started */
+		dup2(p[1], 1);
+		dup2(p[1], 2);
+		exec_tool(argv);
+	}
+	setpgid(pid, pid);			/* (the child does it too: whichever comes first) */
+	close(p[1]);
+	fcntl(p[0], F_SETFL, fcntl(p[0], F_GETFL) | O_NONBLOCK);
+	*fd = p[0];
 	return pid;
 }
 
