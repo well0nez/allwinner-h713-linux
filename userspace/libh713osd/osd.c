@@ -20,6 +20,8 @@
 #define DIM	0.30		/* the weight of a dim line: the bar's track, the waves above the level */
 #define MAXP	64
 
+float osd_dim = 0.42f;	/* the opacity of the page's secondary lines (osd.h); the mock-up's, until osd.conf says another */
+
 enum { T_BRIGHT, T_DIM, T_RED };	/* the tones of a line */
 
 enum { P_SEG, P_ARC, P_RRECT_LINE };
@@ -722,7 +724,7 @@ void osd_draw_row(struct osd_canvas *c, const struct osd_row *r, int box[4])
 
 	memset(&s, 0, sizeof(s));
 	s.lw = 2.4 * f;
-	s.dim = 0.447;		/* 0.94 * 0.447 = the mock-up's 42 % white */
+	s.dim = osd_dim / 0.94;	/* 0.94 * (0.42 / 0.94) = the mock-up's 42 % white; osd.conf dim moves it */
 	s.pill_a = 1.0;		/* the lit pill of the opaque page: a little lighter than the ground (h713-settings' PAGEPILL) */
 	s.pill_rgb = OSD_PAGE_PILL;
 	s.panel = r->selected ? 1 : 3;
@@ -733,7 +735,7 @@ void osd_draw_row(struct osd_canvas *c, const struct osd_row *r, int box[4])
 	}
 	micon(&s, r->icon, s.px + 32 * f, s.py + 16 * f, 1.5 * f, r->selected ? T_BRIGHT : T_DIM);
 	render(c, &s, u, 1.0, box);
-	osd_text(c, r->label, s.px + 132 * f, s.py + 65 * f, 38 * f, 0xfafafa, r->selected ? 0.94f : 0.42f, s.pw - 160 * f);
+	osd_text(c, r->label, s.px + 132 * f, s.py + 65 * f, 38 * f, 0xfafafa, r->selected ? 0.94f : osd_dim, s.pw - 160 * f);
 }
 
 void osd_draw_hint(struct osd_canvas *c, double x, double baseline, const char *text, int arrows)
@@ -744,7 +746,7 @@ void osd_draw_hint(struct osd_canvas *c, double x, double baseline, const char *
 	if (arrows) {		/* the marks for up and down as shapes: the face has neither */
 		memset(&s, 0, sizeof(s));
 		s.lw = 1.5 * u;
-		s.dim = 0.447;
+		s.dim = osd_dim / 0.94;
 		s.panel = 3;
 		s.px = x0, s.py = y0 - 26 * u, s.pw = 60 * u, s.ph = 30 * u;
 		for (int d = 0; d < 2; d++)	/* d 0: up, 1: down; three outlines inside each other make it solid */
@@ -757,7 +759,7 @@ void osd_draw_hint(struct osd_canvas *c, double x, double baseline, const char *
 			}
 		render(c, &s, u, 1.0, NULL);
 	}
-	osd_text(c, text, x0 + (arrows ? 68 * u : 0), y0, 26 * u, 0xffffff, 0.42f, 0);
+	osd_text(c, text, x0 + (arrows ? 68 * u : 0), y0, 26 * u, 0xffffff, osd_dim, 0);
 }
 
 /* a rectangle (x, y, w, h, clipped to the canvas) set to one colour, REPLACING what was there */
@@ -836,7 +838,7 @@ void osd_launcher_draw(struct osd_canvas *c, const struct osd_launcher *l, int t
 	if (tile >= bands)			/* the right part: the ground alone, nothing shows through */
 		return;
 	if (band == 0) {
-		osd_text(c, l->head, 150 * u, 140 * u, 30 * u, 0xffffff, 0.42f, 0);
+		osd_text(c, l->head, 150 * u, 140 * u, 30 * u, 0xffffff, osd_dim, 0);
 	} else if (band <= n) {
 		struct osd_row r = { l->row[band - 1].icon, l->row[band - 1].label, band - 1 == l->sel, 118, top[band - 1], 520, 104 };
 
@@ -880,7 +882,7 @@ void osd_nosignal_draw(struct osd_canvas *c, int tile, int quiet)
 	/* the plug of the HDMI symbol, 144 units wide, its middle at 450; the strokes are the launcher's, drawn larger */
 	memset(&s, 0, sizeof(s));
 	s.lw = 4.8 * u;
-	s.dim = 0.447;
+	s.dim = osd_dim / 0.94;
 	s.panel = 3;
 	s.px = cx - 24 * k, s.py = 450 * u - 26 * k, s.pw = 48 * k, s.ph = 48 * k;
 	micon(&s, OSD_ICON_HDMI, s.px, s.py, k, T_BRIGHT);

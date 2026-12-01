@@ -295,7 +295,8 @@ class FakeOsd(threading.Thread):
 
 
 TOOLS = {
-    "h713-features": """echo "ok features  board hy310, FEATURES: accelerometer camera focus-motor (x)"
+    "h713-features": """[ -z "$FEATURES_FAIL" ] || exit 3
+echo "ok features  board hy310, FEATURES: accelerometer camera focus-motor (x)"
 printf '%-16s%s\\n' camera "$CAM" accelerometer "$ACC" focus-motor "$MOTOR"
 """,
     "h713-power": """echo "$@" >> "$LOG/power.log"
@@ -1398,6 +1399,20 @@ class SoundFocus(Base):
         self.assertEqual(b.tv.volume, 100)
         b.finish()
 
+    def test_no_focus_motor_no_focus_area(self):
+        # a board with a focus wheel has no motor: an area of three hidden rows is an empty entry in the list
+        for features in ("accelerometer", "none"):
+            b = self.box(features=features).start("Focus")      # the area is not there: the page opens on the first one
+            d = b.dump()
+            self.assertIn("area Picture", d)
+            self.assertNotIn("Autofocus now", d)
+            b.finish()
+
+    def test_no_focus_motor_the_keystone_area_still_opens(self):
+        b = self.box(features="accelerometer").start("Keystone")   # reads after_move although there is no Focus row to show it
+        self.assertIn("area Keystone", b.dump())
+        b.finish()
+
     def test_autofocus_and_after_a_move(self):
         b = self.box().start("Focus")
         b.keys("ok", "ok")
@@ -1422,8 +1437,9 @@ class SoundFocus(Base):
         self.assertEqual(b.tool_log("focus"), ["up 20", "up 40"])
         b.finish()
 
-    def test_no_motor_no_focus_rows(self):
-        b = self.box(features="none")
+    def test_unknown_features_keep_the_focus_area_with_its_rows_hidden(self):
+        # h713-features cannot say what the board has: nothing is guessed, the area stays and its three rows are hidden
+        b = self.box(features="none", extra_env={"FEATURES_FAIL": "1"})
         d = b.start("Focus").dump()
         self.assertEqual(d.count("(hidden)"), 3)
         self.assertIn("focus areas", d)
@@ -2554,6 +2570,25 @@ class Wall(StackBase):
             if holes or shot != whole:
                 bad.append("move to %d: %d holes in every 7th pixel, %s" % (sel, holes, "the same" if shot == whole else "not the whole put"))
         self.assertEqual(bad, [])
+
+
+class Dim(Base):
+    def dim_of(self, conf):
+        """the opacity the page draws what is not selected with, after it has read osd.conf (the launcher's `dim`)"""
+        b = self.box()
+        if conf is not None:
+            b.write("osd.conf", conf)
+        b.start()
+        b.keys("dim")
+        got = b.proc.stdout.readline().strip()
+        b.finish()
+        return got
+
+    def test_what_is_not_selected_is_as_dim_as_the_launchers_other_entries(self):
+        self.assertEqual(self.dim_of(None), "dim 0.42")                       # no osd.conf: the mock-up's value, as the launcher
+        self.assertEqual(self.dim_of("# osd\ndim = 0.8\n"), "dim 0.80")       # a board's own
+        self.assertEqual(self.dim_of("dim = 0.99\n"), "dim 0.42")             # outside h713-osd's 0.3..0.94: ignored, as there
+        self.assertEqual(self.dim_of("dim = soft\n"), "dim 0.42")
 
 
 class Render(Base):

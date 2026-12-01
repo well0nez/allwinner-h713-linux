@@ -248,6 +248,7 @@ static void conf_load(void)
 
 	style = (struct osd_style){ OSD_BOTTOM, OSD_PILL, 1.0f };
 	seconds = 2.5;
+	osd_dim = 0.42f;
 	if (!f)
 		return;		/* no file: the defaults, the owner's choice of 11.10.2026 */
 	while (fgets(line, sizeof(line), f)) {
@@ -272,8 +273,10 @@ static void conf_load(void)
 			style.scale = (float)x;
 		else if (!strcmp(key, "seconds") && (x = atof(val)) >= 0.5 && x <= 10)
 			seconds = x;
+		else if (!strcmp(key, "dim") && (x = atof(val)) >= 0.3 && x <= 0.94)
+			osd_dim = (float)x;
 		else
-			warn("%s:%d: \"%s = %s\" ignored (place bottom|top-right|center, look pill|bare, scale 0.5..2, seconds 0.5..10)",
+			warn("%s:%d: \"%s = %s\" ignored (place bottom|top-right|center, look pill|bare, scale 0.5..2, seconds 0.5..10, dim 0.3..0.94)",
 			     osd_conf, n, key, val);
 	}
 	fclose(f);

@@ -3,7 +3,7 @@
 # The same script checks at build time (build-rootfs.sh, step 0) and on the
 # device (h713-wifi up) - that is why it has to run here on the host.
 #
-#   sh tests/h713-wifi-check.sh          -> 20 cases, exit 0 if all pass
+#   sh tests/h713-wifi-check.sh          -> 30 cases, exit 0 if all pass
 #
 # Written 12.09.2026 while building the Wi-Fi block (doku/60, section
 # "WLAN vor dem Release"). A case can also name a text that has to be in the
@@ -38,6 +38,15 @@ fall ok-ap-default    0 "mode=ap" "ssid=h713" "password=magcubic" "band=2.4" "ch
 fall ok-sta           0 "mode=sta" "ssid=Müllers WLAN" "password=secret123" "country=DE"
 fall ok-sta-open      0 "mode=sta" "ssid=Cafe" "password=" "country=AT"
 fall ok-off           0 "mode=off"
+need="no fallback"
+fall ok-sta-nofallback 0 "mode=sta" "ssid=Cafe" "password=secret123" "country=DE"
+need="access point 'rescue'"
+fall ok-sta-fallback  0 "mode=sta" "ssid=Home" "password=secret123" "country=DE" "sta_wait=20" "fallback_ssid=rescue" "fallback_password=rescue123"
+need="NOTE: fallback_password is the publicly known default"
+fall ok-fallback-public 0 "mode=sta" "ssid=Home" "password=secret123" "country=DE" "fallback_password=magcubic"
+fall ok-fallback-off  0 "mode=sta" "ssid=Home" "password=secret123" "country=DE" "sta_wait=0"
+need="tried again every 120 s"
+fall ok-fallback-retry 0 "mode=sta" "ssid=Home" "password=secret123" "country=DE" "fallback_password=rescue123" "fallback_retry=120"
 fall ok-5ghz          0 "mode=ap" "ssid=h713" "password=top-secret" "band=5" "channel=44" "country=DE" "ap_ip=10.0.0.1" "ap_dhcp_start=10.0.0.10" "ap_dhcp_end=10.0.0.50"
 fall ok-crlf          0 "mode=ap$CR" "ssid=h713$CR" "password=magcubic$CR" "band=2.4$CR" "channel=6$CR" "country=DE$CR" "ap_ip=192.168.4.1$CR" "ap_dhcp_start=192.168.4.10$CR" "ap_dhcp_end=192.168.4.100$CR"
 need="WARNING: country is empty"
@@ -57,6 +66,11 @@ fall ssid-too-long    1 "mode=sta" "ssid=123456789012345678901234567890123" "pas
 fall ip-broken        1 "mode=ap" "ssid=h713" "password=magcubic" "band=2.4" "channel=6" "country=DE" "ap_ip=192.168.4.999" "ap_dhcp_start=192.168.4.10" "ap_dhcp_end=192.168.4.100"
 fall ip-other-subnet  1 "mode=ap" "ssid=h713" "password=magcubic" "band=2.4" "channel=6" "country=DE" "ap_ip=192.168.4.1" "ap_dhcp_start=192.168.5.10" "ap_dhcp_end=192.168.5.100"
 fall no-assignment    1 "mode=ap" "ssid h713"
+fall fallback-pw-short 1 "mode=sta" "ssid=Home" "password=secret123" "country=DE" "fallback_password=short"
+fall sta-wait-letters 1 "mode=sta" "ssid=Home" "password=secret123" "country=DE" "sta_wait=soon"
+fall fallback-retry-letters 1 "mode=sta" "ssid=Home" "password=secret123" "country=DE" "fallback_retry=soon"
+fall fallback-chan-14 1 "mode=sta" "ssid=Home" "password=secret123" "country=DE" "fallback_password=rescue123" "channel=14"
+fall fallback-ssid-quote 1 "mode=sta" "ssid=Home" "password=secret123" "country=DE" "fallback_password=rescue123" "fallback_ssid=a\"b"
 rm -rf "$T"
 [ "$fehler" -eq 0 ] && echo "all $n cases as expected" || echo "$fehler of $n cases differ"
 exit $fehler

@@ -44,7 +44,7 @@ that the page maps and draws into, and `page show X Y W H` names the rows that a
 before it answers. The connection is the page's life: it ends, and the page is gone. The text is libh713osd's `osd_text`; the face
 (Quicksand Medium, the `desktop` profile's `fonts-quicksand`) must be there - a page without words is not opened. The page is opened **before** it takes the
 remote: when h713-osd cannot show it (no signal, not running) it does not open - nobody is deaf to a page nobody sees.
-A row that changed is drawn alone and only its rectangle is shown.
+A row that changed is drawn alone and only its rectangle is shown. What is not selected (areas, rows, options) is drawn at the opacity of `osd.conf` `dim`, the launcher's setting (default 0.42; a board sets it with `OSD_DIM`), so the two pages agree.
 
 **The remote.** The launcher starts its entries detached and lets go of the remote's devices, so the page opens them
 itself - the Bluetooth remote (`1d5a:c081`) and the IR receiver (`sunxi-ir`), as h713-keys finds them - and holds them
@@ -115,7 +115,8 @@ A held Left/Right arrives as a burst and goes out as **one** command. Every valu
 **The Colour area is left out (since 20.10.2026).** The display firmware's colour manager - hue and saturation of the primaries - has no visible effect on the HY310 in any state, measured with the camera (the registers are written and read back, the picture does not change). Under the vendor's system (HY350) the value step of the same block has no effect either; hue and saturation could not be judged there, its camera sees no colour - whether they work under the vendor's system is open. The page shows eight areas; `H713_SETTINGS_COLOUR=1` brings the area back (the host tests use it), and `h713-tv ctl set cm_*` stays. White balance and colour temperature work.
 
 Rows of hardware the board does not have (`h713-features status`: camera, accelerometer, focus motor) are hidden, not
-greyed out. So are Gamma and Colour temperature where `ctl get gamma` says `is not available` (a board whose curves h713-tv could not read; the two go
+greyed out. The Focus area itself is left out of the list on a board without the focus motor (all three of its rows need it; a board with a hand-turned
+focus wheel has none), so there is no empty entry; if `h713-features` cannot be run at the start, the area stays and its rows are hidden as before. So are Gamma and Colour temperature where `ctl get gamma` says `is not available` (a board whose curves h713-tv could not read; the two go
 together), and the White balance and Colour rows where `ctl wb` says `[not available: ...]` (another display firmware, or no
 `/dev/mem`): the area then shows one line, "Not available". There were nine areas from 18.10.2026 and eight since 20.10.2026 (Colour left out); the left column keeps the pitch
 of the rows (94 design pixels) and the key hint at the foot stands under the note, so that the last area's pill stays clear of it.

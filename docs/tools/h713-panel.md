@@ -57,8 +57,8 @@ Measured on the HY310 (19.10.2026), the page driven by a script in a browser and
 
 ## On a phone and on a desktop
 
-The same page. Below 900 px it is one column with three group buttons and one group on the screen at a
-time; from 900 px on the groups stand side by side under the status strip and the group buttons disappear.
+The same page. One section is on the screen at a time; below 900 px the seven sections are tabs along the top, from 900 px
+on they are a list down the left side.
 Every control is a real `<button>` or `<input>` - Tab walks the page, Enter presses, and the corner handles
 are in the tab order too: with the keyboard on one of them the arrow keys nudge that corner by the chosen
 step (the first arrow after the focus has moved picks the corner instead).

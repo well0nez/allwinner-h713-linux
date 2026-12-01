@@ -34,6 +34,8 @@
 #       and h713-osd (cross-built) + unit (enabled) + osd.conf - the overlays over the picture
 #   5j. h713-cpufreq + unit (enabled) - schedutil's rate limit and the GPU's interrupt threads
 #       out of the real-time class, once per boot (replaces the tmpfiles line of 11.10.)
+#   5j2. h713-splash + unit (enabled) - the boot logo drawn into the framebuffer again after the kernel console has cleared it,
+#       until the input page opens; does nothing without a /boot/bootlogo.bmp of the framebuffer's size
 #   5k. h713-lamp + unit (enabled) - the lamp mode kept in /etc/h713/lamp.conf, set at boot;
 #       does nothing on a board without lamp modes (all but the L018)
 #
@@ -74,6 +76,7 @@ H713_POWER_SRC=${H713_POWER_SRC:-$PROJECT_ROOT/userspace/h713-power}
 H713_KEYS_SRC=${H713_KEYS_SRC:-$PROJECT_ROOT/userspace/h713-keys}
 H713_OSD_SRC=${H713_OSD_SRC:-$PROJECT_ROOT/userspace/h713-osd}
 H713_OSD_BIN=${H713_OSD_BIN:-$H713_OSD_SRC/h713-osd.aarch64-linux-gnu}
+H713_SPLASH_SRC=${H713_SPLASH_SRC:-$PROJECT_ROOT/userspace/h713-splash}
 H713_SETTINGS_SRC=${H713_SETTINGS_SRC:-$PROJECT_ROOT/userspace/h713-settings}
 H713_SETTINGS_BIN=${H713_SETTINGS_BIN:-$H713_SETTINGS_SRC/h713-settings.aarch64-linux-gnu}
 H713_CPUFREQ_SRC=${H713_CPUFREQ_SRC:-$PROJECT_ROOT/userspace/h713-cpufreq}
@@ -188,6 +191,30 @@ board_hostname() {
 	printf '%s' "$got"
 }
 
+# HOSTNAME_PRETTY of boards/$H713_BOARD (variant.env over board.env): the device's name for people, in /etc/machine-info as PRETTY_HOSTNAME.
+# Other devices see it (bluez names the Bluetooth controller after it, over the network hostname). Unset: nothing is written, and the
+# plain hostname stays the name. Letters, digits, spaces and . _ ( ) -, 1..63 characters; anything else stops the build.
+board_hostname_pretty() {
+	local env="$PROJECT_ROOT/boards/$H713_BOARD/board.env" got
+	got=$( set +u; . "$env" >/dev/null 2>&1 || exit 1
+		[[ -z "$H713_VARIANT" ]] || . "${env%/board.env}/variants/$H713_VARIANT/variant.env" >/dev/null 2>&1 || exit 1
+		printf '%s' "${HOSTNAME_PRETTY:-}" ) || { warn "boards/$H713_BOARD: board.env not sourceable"; return 1; }
+	[[ -z "$got" || "$got" =~ ^[A-Za-z0-9][A-Za-z0-9\ ._\(\)-]{0,62}$ ]] || \
+		{ warn "boards/$H713_BOARD: HOSTNAME_PRETTY '$got' is not a name (letters, digits, space . _ ( ) -, 1..63 characters)"; return 1; }
+	printf '%s' "$got"
+}
+
+# PRETTY_HOSTNAME into the tree's /etc/machine-info, over an existing line of its own and beside any other line already there.
+set_pretty_hostname() {
+	local file="$1/etc/machine-info" name="$2"
+	install -d -m 0755 "$1/etc"
+	if [[ -f "$file" ]] && grep -q '^PRETTY_HOSTNAME=' "$file"; then
+		sed -i "s/^PRETTY_HOSTNAME=.*/PRETTY_HOSTNAME=\"$name\"/" "$file"
+	else
+		printf 'PRETTY_HOSTNAME="%s"\n' "$name" >> "$file"
+	fi
+}
+
 # KEYSTONE of boards/$H713_BOARD (variant.env over board.env): "key=value ..." over h713-keystone's
 # defaults - the IIO name and axes of an accelerometer that is not the HY310's SC7A20, the throw
 # ratio of other optics. Unset: the tool's defaults.
@@ -211,6 +238,18 @@ board_volume_curve() {
 	printf '%s' "$got"
 }
 
+# VOLUME_OFFSET_DB of boards/$H713_BOARD (variant.env over board.env): a number 0..9.5 -- h713-tv raises its volume curve by
+# that many dB (the top ends at 0 dB). Unset: nothing is written and the curve stays as it is. Anything else stops the build.
+board_volume_offset() {
+	local env="$PROJECT_ROOT/boards/$H713_BOARD/board.env" got
+	got=$( set +u; . "$env" >/dev/null 2>&1 || exit 1
+		[[ -z "$H713_VARIANT" ]] || . "${env%/board.env}/variants/$H713_VARIANT/variant.env" >/dev/null 2>&1 || exit 1
+		printf '%s' "${VOLUME_OFFSET_DB:-}" ) || { warn "boards/$H713_BOARD: board.env not sourceable"; return 1; }
+	[[ -z "$got" ]] || { [[ "$got" =~ ^[0-9]+(\.[0-9]+)?$ ]] && awk -v v="$got" 'BEGIN { exit !(v <= 9.5) }'; } || \
+		{ warn "boards/$H713_BOARD: VOLUME_OFFSET_DB '$got' is not a number from 0 to 9.5"; return 1; }
+	printf '%s' "$got"
+}
+
 # UNDER_PAGE of boards/$H713_BOARD (variant.env over board.env): "off" -- no black frame on the video plane under an
 # opaque page, the output on the RGB channel alone (the HY320, whose mix rolls the RGB channel) -- or "black"; unset:
 # nothing is written and h713-tv keeps its default, black. Another word stops the build.
@@ -221,6 +260,19 @@ board_under_page() {
 		printf '%s' "${UNDER_PAGE:-}" ) || { warn "boards/$H713_BOARD: board.env not sourceable"; return 1; }
 	[[ -z "$got" || "$got" == black || "$got" == off ]] || \
 		{ warn "boards/$H713_BOARD: UNDER_PAGE '$got' is neither black nor off"; return 1; }
+	printf '%s' "$got"
+}
+
+# OSD_DIM of boards/$H713_BOARD (variant.env over board.env): a number 0.3..0.94 -- the opacity h713-osd's launcher page and the settings
+# page draw what is not selected with (osd.conf `dim`; the default 0.42 is the mock-up's, calm on a monitor in a dark room). Unset: the file
+# keeps the default. Anything else stops the build.
+board_osd_dim() {
+	local env="$PROJECT_ROOT/boards/$H713_BOARD/board.env" got
+	got=$( set +u; . "$env" >/dev/null 2>&1 || exit 1
+		[[ -z "$H713_VARIANT" ]] || . "${env%/board.env}/variants/$H713_VARIANT/variant.env" >/dev/null 2>&1 || exit 1
+		printf '%s' "${OSD_DIM:-}" ) || { warn "boards/$H713_BOARD: board.env not sourceable"; return 1; }
+	[[ -z "$got" ]] || { [[ "$got" =~ ^[0-9]*\.?[0-9]+$ ]] && awk -v v="$got" 'BEGIN { exit !(v >= 0.3 && v <= 0.94) }'; } || \
+		{ warn "boards/$H713_BOARD: OSD_DIM '$got' is not a number from 0.3 to 0.94"; return 1; }
 	printf '%s' "$got"
 }
 
@@ -363,14 +415,19 @@ check_sources() {
 	[[ -f "$H713_KS_SRC/99-h713-keystone.rules" ]] || { warn "missing: $H713_KS_SRC/99-h713-keystone.rules"; errors=1; }
 	[[ -x "$H713_FEATURES_SRC/h713-features" && -f "$H713_FEATURES_SRC/h713-features.service" ]] || \
 		{ warn "missing: h713-features or h713-features.service in $H713_FEATURES_SRC"; errors=1; }
+	[[ -x "$H713_SPLASH_SRC/h713-splash" && -f "$H713_SPLASH_SRC/h713-splash.service" && -f "$H713_SPLASH_SRC/splash.conf" ]] || \
+		{ warn "missing: h713-splash, h713-splash.service or splash.conf in $H713_SPLASH_SRC"; errors=1; }
 	[[ -x "$H713_CPUFREQ_SRC/h713-cpufreq" && -f "$H713_CPUFREQ_SRC/h713-cpufreq.service" ]] || \
 		{ warn "missing: h713-cpufreq or h713-cpufreq.service in $H713_CPUFREQ_SRC"; errors=1; }
 	[[ -x "$H713_LAMP_SRC/h713-lamp" && -f "$H713_LAMP_SRC/h713-lamp.service" ]] || \
 		{ warn "missing: h713-lamp or h713-lamp.service in $H713_LAMP_SRC"; errors=1; }
 	if [[ -n "$H713_BOARD" ]] && ! board_features >/dev/null; then errors=1; fi
 	if [[ -n "$H713_BOARD" ]] && ! board_hostname >/dev/null; then errors=1; fi
+	if [[ -n "$H713_BOARD" ]] && ! board_hostname_pretty >/dev/null; then errors=1; fi
 	if [[ -n "$H713_BOARD" ]] && ! board_volume_curve >/dev/null; then errors=1; fi
+	if [[ -n "$H713_BOARD" ]] && ! board_volume_offset >/dev/null; then errors=1; fi
 	if [[ -n "$H713_BOARD" ]] && ! board_focus >/dev/null; then errors=1; fi
+	if [[ -n "$H713_BOARD" ]] && ! board_osd_dim >/dev/null; then errors=1; fi
 	if [[ -x "$H713_KS_SRC/h713-keystone" ]] && ! keystone_conf >/dev/null; then errors=1; fi
 	if [[ -n "$H713_CRUST_BIN" ]]; then
 		[[ -f "$H713_CRUST_BIN" && -n "$H713_BOARD" ]] || \
@@ -492,6 +549,10 @@ if ((DRY_RUN)); then
     5j. h713-cpufreq
        h713-cpufreq -> /usr/local/sbin/, h713-cpufreq.service enabled (rate limit 20 ms, GPU
        interrupt threads SCHED_OTHER - the table in the script)
+    5j2. h713-splash
+       h713-splash -> /usr/local/sbin/, h713-splash.service enabled, splash.conf -> /etc/h713/ (draws the
+       boot logo again after the kernel console clears it; nothing without /boot/bootlogo.bmp of the
+       framebuffer's size)
     5k. h713-lamp
        h713-lamp -> /usr/local/sbin/, h713-lamp.service enabled (sets the mode kept in
        /etc/h713/lamp.conf; nothing on a board without lamp modes)
@@ -531,6 +592,12 @@ if [[ -n "$H713_BOARD" ]]; then
 		printf '\n# board %s (board.env VOLUME_CURVE): the volume curve\nvolume_curve = %s\n' "$H713_BOARD" "$VC" \
 			>> "$TREE/etc/h713/tv.conf"
 		info "tv.conf: volume_curve = $VC (board $H713_BOARD)"
+	fi
+	VO=$(board_volume_offset) || die "boards/$H713_BOARD: VOLUME_OFFSET_DB not usable (see above)"
+	if [[ -n "$VO" ]]; then
+		printf '\n# board %s (VOLUME_OFFSET_DB): the volume curve raised, ending at 0 dB\nvolume_offset_db = %s\n' "$H713_BOARD" "$VO" \
+			>> "$TREE/etc/h713/tv.conf"
+		info "tv.conf: volume_offset_db = $VO (board $H713_BOARD)"
 	fi
 	UP=$(board_under_page) || die "boards/$H713_BOARD: UNDER_PAGE not usable (see above)"
 	if [[ -n "$UP" ]]; then
@@ -708,7 +775,8 @@ install -m 0755 "$H713_PANEL_SRC/h713-panel" "$TREE/usr/local/lib/h713-panel/h71
 install -m 0644 "$H713_PANEL_SRC/page.html" "$TREE/usr/local/lib/h713-panel/page.html"
 install -m 0644 "$H713_PANEL_SRC/h713-panel.service" "$TREE/etc/systemd/system/h713-panel.service"
 ln -sfn ../h713-panel.service "$TREE/etc/systemd/system/multi-user.target.wants/h713-panel.service"
-info "/usr/local/lib/h713-panel/{h713-panel,page.html}, h713-panel.service enabled (port 8080)"
+ln -sfn ../lib/h713-panel/h713-panel "$TREE/usr/local/bin/h713-panel"      # for `h713-panel --show-password`
+info "/usr/local/lib/h713-panel/{h713-panel,page.html}, symlink /usr/local/bin/h713-panel, h713-panel.service enabled (port 8080)"
 
 # --- 5f. h713-remote-pair: bonds the stock BLE remote through bluez (FB-REMOTE);
 # h713-remote-pair.service in the overlay (linked in build-rootfs.sh 4f) runs its watch.
@@ -738,6 +806,11 @@ if [[ -n "$H713_BOARD" ]]; then
 	printf '%s\n' "$NAME" > "$TREE/etc/hostname"
 	sed -i "s/^127\.0\.1\.1[[:space:]].*/127.0.1.1\t$NAME/" "$TREE/etc/hosts"
 	info "/etc/hostname, /etc/hosts: $NAME"
+	PRETTY=$(board_hostname_pretty) || die "boards/$H713_BOARD: HOSTNAME_PRETTY not usable (see above)"
+	if [[ -n "$PRETTY" ]]; then
+		set_pretty_hostname "$TREE" "$PRETTY"
+		info "/etc/machine-info: PRETTY_HOSTNAME=\"$PRETTY\" (what bluez and other devices call it)"
+	fi
 fi
 info "/usr/local/bin/h713-features, h713-features.service enabled"
 
@@ -825,6 +898,17 @@ install -m 0755 "$H713_OSD_BIN" "$TREE/usr/local/sbin/h713-osd"
 install -m 0644 "$H713_OSD_SRC/h713-osd.service" "$TREE/etc/systemd/system/h713-osd.service"
 ln -sfn ../h713-osd.service "$TREE/etc/systemd/system/multi-user.target.wants/h713-osd.service"
 [[ -f "$TREE/etc/h713/osd.conf" ]] || install -m 0644 "$H713_OSD_SRC/osd.conf" "$TREE/etc/h713/osd.conf"
+if [[ -n "$H713_BOARD" ]]; then
+	_dim=$(board_osd_dim) || die "boards/$H713_BOARD: OSD_DIM not usable (see above)"
+	if [[ -n "$_dim" ]]; then
+		if grep -q '^dim *=' "$TREE/etc/h713/osd.conf"; then
+			sed -i "s/^dim *=.*/dim = $_dim/" "$TREE/etc/h713/osd.conf"
+		else
+			printf 'dim = %s\n' "$_dim" >> "$TREE/etc/h713/osd.conf"
+		fi
+		info "osd.conf: dim = $_dim (board $H713_BOARD)"
+	fi
+fi
 install -D -m 0644 "$H713_OSD_SRC/README.md" "$TREE/usr/local/share/doc/h713-osd/README.md"
 info "/usr/local/sbin/h713-keys and h713-osd, both units enabled, /etc/h713/keys.conf and osd.conf"
 install -m 0755 "$H713_SETTINGS_BIN" "$TREE/usr/local/bin/h713-settings"
@@ -837,6 +921,15 @@ install -m 0755 "$H713_CPUFREQ_SRC/h713-cpufreq" "$TREE/usr/local/sbin/h713-cpuf
 install -m 0644 "$H713_CPUFREQ_SRC/h713-cpufreq.service" "$TREE/etc/systemd/system/h713-cpufreq.service"
 ln -sfn ../h713-cpufreq.service "$TREE/etc/systemd/system/multi-user.target.wants/h713-cpufreq.service"
 info "/usr/local/sbin/h713-cpufreq, h713-cpufreq.service enabled"
+
+# --- 5j2. h713-splash: the boot logo kept on the wall through the kernel console's takeover ---
+say "h713-splash"
+install -m 0755 "$H713_SPLASH_SRC/h713-splash" "$TREE/usr/local/sbin/h713-splash"
+install -m 0644 "$H713_SPLASH_SRC/h713-splash.service" "$TREE/etc/systemd/system/h713-splash.service"
+[[ -f "$TREE/etc/h713/splash.conf" ]] || install -D -m 0644 "$H713_SPLASH_SRC/splash.conf" "$TREE/etc/h713/splash.conf"
+install -d "$TREE/etc/systemd/system/sysinit.target.wants"
+ln -sfn ../h713-splash.service "$TREE/etc/systemd/system/sysinit.target.wants/h713-splash.service"
+info "/usr/local/sbin/h713-splash, h713-splash.service enabled, /etc/h713/splash.conf"
 
 # --- 5k. h713-lamp: the lamp mode kept across boots (lamp and fan together, the L018) ---
 say "h713-lamp"

@@ -6,6 +6,7 @@
 #   h713-wifi status        what is running right now
 #   h713-wifi check [FILE]  read and check only - build-rootfs.sh uses this
 #                           on the build host before a file goes into the image
+#   h713-wifi fallback-wait started by 'up' in station mode, not by hand
 #
 # Called by h713-wifi.service (oneshot, RemainAfterExit). One service, three
 # modes, one file - so the same path holds for whoever only flashes the image
@@ -24,7 +25,7 @@
 set -u
 
 ENV_DATEI=${H713_WIFI_ENV:-/etc/h713/wifi.env}
-LAUF=/run/h713-wifi
+LAUF=${H713_WIFI_RUN:-/run/h713-wifi}
 IFACE=wlan0
 MODUL=aic8800_fdrv
 FIRMWARE=/lib/firmware/aic8800_fw/SDIO/aic8800D80
@@ -36,6 +37,7 @@ fail() { printf 'h713-wifi: ERROR: %s\n' "$*" >&2; exit 1; }
 # Read and check
 # ---------------------------------------------------------------------------
 mode= ssid= password= band= channel= country= ap_ip= ap_dhcp_start= ap_dhcp_end=
+sta_wait= fallback_retry= fallback_ssid= fallback_password=
 
 lies_env() { # $1 = file
 	[ -r "$1" ] || fail "$1 is not readable"
@@ -49,7 +51,7 @@ lies_env() { # $1 = file
 		*)   fail "$1 line $zeile: not 'key=value': $z" ;;
 		esac
 		case "$k" in
-		mode|ssid|password|band|channel|country|ap_ip|ap_dhcp_start|ap_dhcp_end) ;;
+		mode|ssid|password|band|channel|country|ap_ip|ap_dhcp_start|ap_dhcp_end|sta_wait|fallback_retry|fallback_ssid|fallback_password) ;;
 		*) fail "$1 line $zeile: unknown key '$k' (typo?)" ;;
 		esac
 		# No '.' sourcing, so assign by hand - the keys are checked above
@@ -95,7 +97,29 @@ pruefe_env() {
 	*) fail "country must be a two-letter country code in capitals (is: '$country')" ;;
 	esac
 
-	[ "$mode" = sta ] && return 0
+	if [ "$mode" = sta ]; then
+		# The access point of its own that starts when the network does not answer (fallback_password set): its band, channel
+		# and addresses are checked like an access point's, with the defaults of the shipped file where the file has none.
+		[ -z "$sta_wait" ] && sta_wait=30
+		case "$sta_wait" in *[!0-9]*|??????*) fail "sta_wait must be a number of seconds, 0..99999 (is: '$sta_wait')" ;; esac
+		[ -z "$fallback_retry" ] && fallback_retry=300
+		case "$fallback_retry" in *[!0-9]*|??????*) fail "fallback_retry must be a number of seconds, 0..99999 (is: '$fallback_retry')" ;; esac
+		[ -n "$fallback_password" ] || return 0
+		[ -z "$fallback_ssid" ] && fallback_ssid=h713
+		n=$(bytes "$fallback_ssid")
+		[ "$n" -ge 1 ] && [ "$n" -le 32 ] || fail "fallback_ssid must be 1..32 bytes long (is: $n)"
+		hat_steuerzeichen "$fallback_ssid" && fail "fallback_ssid contains a control character"
+		case "$fallback_ssid" in *'"'*|*'\'*) fail "fallback_ssid must not contain \" or \\" ;; esac
+		n=$(bytes "$fallback_password")
+		[ "$n" -ge 8 ] && [ "$n" -le 63 ] || fail "fallback_password must be 8..63 characters long (is: $n)"
+		hat_steuerzeichen "$fallback_password" && fail "fallback_password contains a control character"
+		case "$fallback_password" in *'"'*|*'\'*) fail "fallback_password must not contain \" or \\" ;; esac
+		[ -z "$band" ] && band=2.4
+		[ -z "$channel" ] && channel=6
+		[ -z "$ap_ip" ] && ap_ip=192.168.4.1
+		[ -z "$ap_dhcp_start" ] && ap_dhcp_start=192.168.4.10
+		[ -z "$ap_dhcp_end" ] && ap_dhcp_end=192.168.4.100
+	fi
 
 	case "$band" in
 	2.4) case "$channel" in [1-9]|1[0-3]) ;; *) fail "band=2.4 allows channel 1..13 (is: '$channel')" ;; esac ;;
@@ -115,7 +139,13 @@ zusammenfassung() {
 	case "$mode" in
 	off) log "mode=off - the radio stays off" ;;
 	ap)  log "mode=ap  ssid='$ssid'  band=$band channel=$channel  country=$country  $ap_ip ($ap_dhcp_start..$ap_dhcp_end)" ;;
-	sta) log "mode=sta ssid='$ssid'  $( [ -n "$password" ] && echo WPA2 || echo open )  country=$country" ;;
+	sta) log "mode=sta ssid='$ssid'  $( [ -n "$password" ] && echo WPA2 || echo open )  country=$country"
+	     if [ -n "$fallback_password" ] && [ "$sta_wait" -gt 0 ]; then
+		log "         no address within $sta_wait s: access point '$fallback_ssid' on band=$band channel=$channel, $ap_ip"
+		[ "$fallback_retry" -gt 0 ] && log "         while it runs and nobody is on it, '$ssid' is tried again every $fallback_retry s"
+	     else
+		log "         no fallback: if '$ssid' does not answer, the device has no address"
+	     fi ;;
 	esac
 }
 
@@ -173,6 +203,8 @@ toete() { # $1 = pidfile
 }
 
 runter() {
+	toete "$LAUF/fallback.pid"
+	rm -f "$LAUF/fallback-active"
 	if [ -f "$LAUF/dhclient.pid" ]; then
 		dhclient -4 -r -pf "$LAUF/dhclient.pid" -lf "$LAUF/dhclient.leases" "$IFACE" 2>/dev/null || true
 		toete "$LAUF/dhclient.pid"
@@ -279,6 +311,73 @@ EOF
 	dhclient -4 -nw -pf "$LAUF/dhclient.pid" -lf "$LAUF/dhclient.leases" $IFACE \
 		|| fail "dhclient does not start"
 	log "station is joining '$ssid'; address by DHCP"
+	# No address within sta_wait seconds: an access point of its own, so that the device can still be reached (a wrong
+	# network name, a router that is off, a new router). In the background like the daemons above; 'down' ends it.
+	if [ -n "$fallback_password" ] && [ "$sta_wait" -gt 0 ]; then
+		H713_WIFI_LOG=journal "$0" fallback-wait > /dev/null 2>&1 &
+		echo $! > "$LAUF/fallback.pid"
+	fi
+}
+
+# The access point of the fallback is up: every fallback_retry seconds, when nobody is connected to it, give the network another try (a router
+# that was slower to boot than this device, a power cut). The station is started again, with its own fallback watcher: no address within
+# sta_wait seconds and the access point comes back. Somebody on the access point (ssh) is not cut off.
+fallback_retry_loop() {
+	echo $$ > "$LAUF/fallback.pid"		# 'down' ends this wait too
+	i=0
+	while :; do
+		sleep 1
+		i=$((i + 1))
+		[ "$i" -ge "$fallback_retry" ] || continue
+		i=0
+		iw dev "$IFACE" station dump 2>/dev/null | grep -q '^Station ' && continue
+		log "trying '$ssid' again (fallback_retry=$fallback_retry s)"
+		rm -f "$LAUF/fallback.pid"		# the next watcher, if there is one, is not this process
+		runter
+		if ! ( starte_sta ); then
+			log "the station did not start: the access point '$fallback_ssid' again"
+			runter
+			( ssid=$fallback_ssid password=$fallback_password; starte_ap ) && : > "$LAUF/fallback-active"
+		fi
+		exit 0
+	done
+}
+
+# Run by starte_sta in the background: wait for an address, else swap the station for the access point of the fallback.
+befehl_fallback_wait() {
+	# started in the background with its output thrown away: the lines, and the reason an access point does not start, go to the
+	# journal through logger instead (by hand, without H713_WIFI_LOG, they stay on the terminal)
+	if [ "${H713_WIFI_LOG:-}" = journal ]; then
+		log()  { logger -t h713-wifi -- "$*" 2>/dev/null || :; }
+		fail() { logger -p daemon.err -t h713-wifi -- "ERROR: $*" 2>/dev/null || :; exit 1; }
+	fi
+	# the pid file names this process only while it waits: whatever way it ends, a later 'down' or 'status' must not find a number
+	# that some other process has been given since
+	trap '[ "$(cat "$LAUF/fallback.pid" 2>/dev/null)" = "$$" ] && rm -f "$LAUF/fallback.pid"' EXIT
+	lies_env "$ENV_DATEI"
+	pruefe_env
+	[ "$mode" = sta ] && [ -n "$fallback_password" ] && [ "$sta_wait" -gt 0 ] || exit 0	# not asked for: nothing to wait for
+	i=0
+	while [ "$i" -lt "$sta_wait" ]; do
+		ip -4 -o addr show dev $IFACE 2>/dev/null | grep -q ' inet ' && exit 0
+		i=$((i + 1))
+		sleep 1
+	done
+	rm -f "$LAUF/fallback.pid"			# not the one 'runter' should wait for: this is the process itself
+	log "no address from '$ssid' within $sta_wait s: starting the access point '$fallback_ssid' instead"
+	runter
+	# in a subshell: a failure of the access point ends only that, and the station comes back instead of leaving the radio down
+	if ( ssid=$fallback_ssid password=$fallback_password; starte_ap ); then
+		: > "$LAUF/fallback-active"
+		[ "$fallback_retry" -gt 0 ] || exit 0
+		fallback_retry_loop
+	else
+		log "the access point '$fallback_ssid' did not start: joining '$ssid' again"
+		runter
+		fallback_password=			# a plain station: no second watcher
+		( starte_sta )
+		exit 1
+	fi
 }
 
 # ---------------------------------------------------------------------------
@@ -290,6 +389,9 @@ befehl_check() {
 	zusammenfassung
 	if [ "$mode" = ap ] && [ "$ssid" = h713 ] && [ "$password" = magcubic ]; then
 		log "NOTE: this is the publicly known default. Anyone who does not change it lets everybody in radio range in."
+	fi
+	if [ "$mode" = sta ] && [ "$fallback_password" = magcubic ]; then
+		log "NOTE: fallback_password is the publicly known default. While the fallback access point runs it lets everybody in radio range in."
 	fi
 }
 
@@ -323,6 +425,10 @@ befehl_status() {
 			log "$d is running (PID $(cat "$LAUF/$d.pid"))"
 		fi
 	done
+	[ -f "$LAUF/fallback-active" ] && log "running as the fallback access point '$fallback_ssid': '$ssid' did not answer (tried again every $fallback_retry s while nobody is on it; 0 = never; or restart h713-wifi)"
+	if [ ! -f "$LAUF/fallback-active" ] && [ -f "$LAUF/fallback.pid" ] && kill -0 "$(cat "$LAUF/fallback.pid")" 2>/dev/null; then
+		log "waiting for an address from '$ssid' (fallback after $sta_wait s)"
+	fi
 	ip -4 -brief addr show dev $IFACE 2>/dev/null
 	iw dev $IFACE link 2>/dev/null | sed 's/^/    /'
 	if [ -s "$LAUF/leases" ]; then
@@ -335,5 +441,6 @@ up)     befehl_up ;;
 down)   befehl_down ;;
 status) befehl_status ;;
 check)  befehl_check "${2:-}" ;;
+fallback-wait) befehl_fallback_wait ;;
 *)      echo "usage: h713-wifi up|down|status|check [FILE]" >&2; exit 2 ;;
 esac

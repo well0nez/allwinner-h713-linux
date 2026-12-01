@@ -129,6 +129,7 @@ average_samples    = 20        # raw triples averaged per reading
 hysteresis_degrees = 1.0       # a change this big applies ...
 hold_seconds       = 1.0       # ... after it has stood this long
 after_move         = off       # watch: off | keystone | keystone+focus (the settings page writes it)
+at_start           = off       # watch: on = the automatic runs once at the start too (not when after_move is off)
 move_degrees       = 3.0       # a tilt change this big counts as a move ...
 settle_seconds     = 2.0       # ... once the readings have then stood still this long
 settle_degrees     = 1.0       # ... within this much
@@ -179,7 +180,22 @@ ideal, the hysteresis, the poses table above, the configuration parser, the h713
 
 An accelerometer sees how the projector is tilted and rolled, not how far it stands turned to the side of the wall; the vendor takes that from its camera, which this firmware path does not use. `turn_to_wall` in `keystone.conf` is that number, set by hand: degrees from -30 to 30, positive when the RIGHT side of the picture is the higher (the farther) one and negative for the left, as the viewer sees it; the settings page's "Turn to wall" writes it. It goes into the vendor's chain as `du_r` together with the tilt, in `once`, `watch` and `run`, and nothing in the tool ever changes it, so it stays after a move until it is changed; the unit reads the key again at every apply, so a value set while it runs counts at the next move. The sign of `du_r` depends on the mount - minus the turn for front and rear-ceiling, plus for rear and ceiling, where the viewer's right is the panel's left - and `MODE_PERM` then carries the pulled-in corners to the viewer's side; `tests/test_turn.py` settles both against a ray model of the wall in which a corrected picture is right only if its four corners are a rectangle on the wall (12 degrees to the right, level, front mount: 214 px across and 110 px at top and bottom on the right edge, 25 px and 1 px on the left, the mirror image for the left; with a tilt as well, and in all four mounts). The value is applied whenever the automatic runs: `once --apply` (which the page runs at every change) and `watch` after a move; with `after_move = off` nothing runs on a move, so the value waits for the next `once --apply`. Every application replaces the eight corners, those set by hand included, and a result line ends in `wall turn +12 degrees` while a turn is set. Measured on the HY310 on 19.10.2026: `once --apply` took 1.9 s, of which the reading of the sensor was 1.8 s (not the 0.3 s given above), with a turn as without; the settings page therefore never runs two at once, and the run that follows a press takes the last value. *Superseded the same day by the IIO buffer (above): `once --apply` takes 0.74 s and the last corners of twelve presses are written 2.3 s after the first.* Not measured: the mounts other than front on a projector (the ray model only), whether a step of one degree is what the eye wants (one degree is about 2 % of height between the two sides), and the HY300PRO-G-EU.
 
+## Checking it with a tape measure
+
+The sensor reads the body's tilt; whether the *picture* is a rectangle is a different question, and a reference taken on a pose
+that is not level makes every correction wrong by that much. A check that needs only a tape: draw the border pattern
+(`h713-warp ctl test border`, with Kodi or a source running so there is something to warp), measure the outline on the wall (top and
+bottom edge, left and right height, both diagonals, the lens-to-wall distance), and compare with what a rectangle would give (the
+diagonals equal, the top equal to the bottom). Take a reference only where the picture is a rectangle without any correction, or leave
+it out: a stand's flattest notch is not necessarily level (on one unit it was about 6 degrees nose-down, and with that reference the
+third notch came out with its top 10 % narrower than its bottom). A tape on a screen is good for about 1 %; a pinhole model of the lens
+(the throw ratio from `keystone.conf`) turns a top/bottom ratio into an angle at roughly 1 % per degree.
+
 ## Limits, honestly
+
+- **Above 60 degrees of pitch there is no correction.** The vendor's geometry uses the accelerometer only for `-60 < gs_y < 60` (`model/
+  keystone_geometry.py`); at 60.1 degrees and above the eight values are all zero. Below that the cost grows with the angle: at 60 degrees
+  the bottom corners move up by 40 % of the picture height, so the corrected picture is much smaller.
 
 - **It has run on the projector on two days** (HY310): on 22.09.2026 the sensor read, the reference was taken, a
   25-degree nose-up tilt pulled the top edge in and a lifted side left the picture level; on 02.10.2026 the ideal
@@ -199,4 +215,8 @@ it runs the automatic ONCE and, with `after_move = keystone+focus`, the autofocu
 default `h713-autofocus run`). `after_move = off` (the default) only logs the move; the unit is enabled and running from the first boot, so the choice is the key in `/etc/h713/keystone.conf` alone - the settings page's "after move" buttons write it and restart the unit (Marco, 23.09.2026: the automatic stays off until it is asked for, and the choice is stored like every other setting). So a keystone set by hand
 stays until the projector is moved again - that is the gate - and `h713-keystone status` says whose values the
 warp carries: `keystone by  auto` when they are the last automatic set untouched, `manual` when a hand changed
-them since. `once --apply` is the automatic on demand; `run` (the old loop) stays for experiments only.
+them since. **`at_start = on`** adds one run at the start of the watch, on its first plausible reading: a projector that is switched on
+where it stands and is never moved would otherwise keep the uncorrected picture for good, because no move ever triggers the automatic. It
+is off by default (the values a hand set, or the warp's own file, are kept until the first move, as the vendor does), and it follows
+`after_move`: with `after_move = off` (the settings page's Auto keystone switch off) nothing runs at the start either. It runs once per boot: the watch notes it in `/run/h713-keystone-at-start` (`--start-marker`), so a restart of the unit - the settings page's Auto keystone switch does that, and so does a failed sensor read - does not apply it again over what a hand has set since. A board sets it
+with the words of its `KEYSTONE` (`boards/README.md`). `once --apply` is the automatic on demand; `run` (the old loop) stays for experiments only.

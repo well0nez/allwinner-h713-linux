@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: GPL-2.0
+#
+# h713-splash: draw the boot logo into the framebuffer again right after the kernel console has cleared it, and keep it there until the
+# input page opens (see the script). Enabled in every image; on a board without a /boot/bootlogo.bmp of the framebuffer's size it says
+# so in the journal and does nothing. `hold = no` in /etc/h713/splash.conf turns it off.
+#
+# EARLY, AND NOTHING WAITS FOR IT. The framebuffer appears at about 3.3 s, and the console clears the logo the moment it does: the sooner
+# the logo is back, the shorter the blank. So the unit has no dependency but the journal's socket, and nothing is ordered after it. It
+# must NOT have PrivateTmp=, ProtectSystem= or StateDirectory=: each of them orders the unit after systemd-tmpfiles-setup or a mount and
+# moved the start from 2 s to 3.7 s, behind the console's takeover. It writes /var/lib/h713-splash by itself (as root, one cache file).
+[Unit]
+Description=H713: keep the boot logo on the wall until the input page opens
+DefaultDependencies=no
+After=systemd-journald.socket
+Before=shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+# The boot is busy at this moment and the logo should be back within a few milliseconds of the console's takeover: a better priority
+# costs nothing and, unlike the sandboxing options, adds no ordering dependency.
+Nice=-15
+# simple, not oneshot: where there is no framebuffer the script waits for it for a while, and a oneshot would hold the boot's job queue
+# (`systemctl is-system-running` says "starting") for that long. The script's exit code is 0 in every case.
+Type=simple
+ExecStart=/usr/local/sbin/h713-splash
+
+[Install]
+WantedBy=sysinit.target
