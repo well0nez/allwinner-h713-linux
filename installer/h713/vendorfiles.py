@@ -81,8 +81,12 @@ AIC_FW_TARGET = "lib/firmware/aic8800_fw/SDIO/aic8800D80"
 # for the RF test mode; aic_userconfig.txt). The driver reads them from the same CONFIG_AIC_FW_PATH
 # directory, whatever the chip, so they go next to the D80's files; the names do not collide. Only
 # these names are taken, nothing else of /etc/firmware/ (the hdcp_*.bin lie there too).
+# fmacfw_patch.bin is not in those tables: aicwifi_init() loads it by its own name
+# (RAM_FMAC_FW_PATCH_NAME) right after fmacfw.bin, for this chip in normal mode, and gives up
+# without it. The list lacked it until 01.12.2026, and the Wi-Fi of every board with this chip
+# stopped there ("fmacfw_patch.bin file failed to open", issue #11, 23.11.2026).
 AIC8801_FW_DIR = "/etc/firmware"
-AIC8801_FW_FILES = ("aic_userconfig.txt", "fmacfw.bin", "fmacfw_rf.bin", "fw_adid.bin", "fw_adid_u03.bin",
+AIC8801_FW_FILES = ("aic_userconfig.txt", "fmacfw.bin", "fmacfw_patch.bin", "fmacfw_rf.bin", "fw_adid.bin", "fw_adid_u03.bin",
                     "fw_patch.bin", "fw_patch_u03.bin", "fw_patch_table.bin", "fw_patch_table_u03.bin",
                     "lmacfw_rf.bin")
 

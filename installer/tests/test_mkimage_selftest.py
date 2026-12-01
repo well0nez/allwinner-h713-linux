@@ -30,7 +30,7 @@ VENDOR_DIRS = (support.VENDOR_OUT + "-20260912", support.VENDOR_OUT)
 SELFTEST = os.path.join(support.TOOLS, "mkimage-selftest.py")
 MARKERS = ("ALL GREEN", "Secure Storage unchanged", "eGON.BT0 sits at LBA 16",
            "equal to layout.FILES",
-           "none of the %d files of h713.layout is in the image" % len(layout.FILES))   # 55 since the AIC8801 rows
+           "none of the %d files of h713.layout is in the image" % len(layout.FILES))   # 56 since the AIC8801 rows and fmacfw_patch.bin
 
 
 def _pick():

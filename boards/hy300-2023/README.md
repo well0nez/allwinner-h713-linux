@@ -20,7 +20,7 @@ neither owner could open the unit at first; the issue #11 unit has been opened s
 | DRAM | DDR3 (type 3), 792 MHz; the HY350 profile's block word for word (`tpr0..tpr2` 0x4a2195 / 0x2423190 / 0x8b061, `tpr11/12` 0x44440000 / 0x5555) |
 | Panel | 1280×720, declared project id `0x34`; `panel_config.ini` has the same hash on both units (`7bffff88...`), its timings not posted |
 | Display firmware | `fw202306`: a revision of its own, 1 251 856 B, `1e3e518f...`, HDCP wait site `0x4b13cf00` (row "ADT-3 2023-06" in `h713_mips_fw_revs[]`, the four firmware addresses at zero); `fw202312`: the LOSEI X9's, 1 252 112 B, `49f698af...`, wait site `0x4b13d140` (row "ADT-3 2024-09" since 13.11.2026, addresses at zero) |
-| Wi-Fi | **AIC8801** (SDIO `5449:0145`), read by both owners; the vendor partition ships its ten files in `/etc/firmware`, no D80 set (the issue #8 unit also an `aic8800dc/` set) |
+| Wi-Fi | **AIC8801** (SDIO `5449:0145`), read by both owners; the vendor partition ships its set in `/etc/firmware` (eleven files with `fmacfw_patch.bin`, which our list lacked until 01.12.2026 - without it the driver gave up on the issue #11 unit), no D80 set (the issue #8 unit also an `aic8800dc/` set) |
 | Stock | ADT-3 build 6245789. `fw202306`: U-Boot `2018.05-00005-g6d2f0a5-dirty` (2023-06-25), ARISC 2023-06-25, Android 11 userland `UI_Veng.projector.20230625`, `database.TSE` of its own, vendor 110 755 840 B. `fw202312`: U-Boot `2018.05-00017-g1e43c6c` (2023-12-08), ARISC 2023-12-27, Android 11 userland `UI_Veng_F.projector.20231227`, the T08 family's `database.TSE`, vendor 110 202 880 B, all 13 ProjectID files |
 
 ## Where the facts come from

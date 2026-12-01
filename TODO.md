@@ -1121,7 +1121,12 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       erklärt), AFBD lehnt ab (gefunden `03001901`/`03000200`/`0` = die Worte des HY320), WLAN wie beim T08 (Modul AW869A).
       **23.11.2026 (Marco: "Ja, vorbereiten"; Zweig `versuch/hy300-fw202312-dtb`, `arbeit/hy300-fw202312-dtb-20261123/BERICHT.md`):**
       Kernel `0358`, eigener Baum der Variante mit diesen Worten, `KERNEL_DTB` in ihrer `variant.env`. Gebaut, nicht gebootet.
-      **Offen:** test2 und Antwort; sein `dmesg` zum WLAN; das fehlende Logo.
+      **23.11.2026 (Marco: "Ja, alles"):** `main` `efc7719e`, Tag `hy300-2023-fw202312-test2`, Pre-Release, Antwort #11
+      issuecomment-7089063568. **Sein Lauf vom 23.11.:** test2 schwarz, U-Boot fuhr Projekt `0x30` statt `0x34`; WLAN: dem Treiber
+      fehlt `fmacfw_patch.bin`; Stock zeigt das Logo. **01.12.2026 (Zweig `versuch/installer-reinstall-projekt`,
+      `arbeit/installer-reinstall-projekt-20261201/BERICHT.md`):** Ursache nachgestellt und behoben: `_board_from_dump()` übernahm die
+      Project-ID des Vollabzugs nicht (TEST-Abbild über unser Layout mit Vollabzug im `--dump`-Ordner), dazu `fmacfw_patch.bin` in
+      der AIC8801-Liste (gilt auch für 4.17). Tests grün, an keinem Gerät gemessen. **Offen:** Antwort, test3, sein Lauf.
 
 ## 5 Installer und Werkzeuge
 

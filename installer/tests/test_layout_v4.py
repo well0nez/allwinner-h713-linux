@@ -58,13 +58,14 @@ class TheTableIsTheFileList(unittest.TestCase):
         for key in PLACEHOLDER_KEYS:
             self.assertNotIn(key, text)
 
-    def test_55_files_33_of_them_optional(self):
+    def test_56_files_34_of_them_optional(self):
         """The number is not a golden value but the count of a firmware's parts; it moves
         only when a file joins or leaves, and then this line says so. 45 since 25.10.2026:
         audio_config.ini, the volume curve h713-tv takes with "volume_curve = vendor". 55 since
-        03.11.2026: the AIC8801's ten firmware files (the HY300 T08), optional like the D80's."""
-        self.assertEqual(len(layout.FILES), 55)
-        self.assertEqual(sum(1 for f in layout.FILES if f.optional), 33)
+        03.11.2026: the AIC8801's ten firmware files (the HY300 T08), optional like the D80's. 56 since
+        01.12.2026: its fmacfw_patch.bin, which the driver loads by a name of its own (issue #11)."""
+        self.assertEqual(len(layout.FILES), 56)
+        self.assertEqual(sum(1 for f in layout.FILES if f.optional), 34)
 
 
 class TheTreesCarryNoFile(unittest.TestCase):
