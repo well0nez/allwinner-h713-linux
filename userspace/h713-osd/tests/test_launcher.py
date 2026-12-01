@@ -68,6 +68,34 @@ class LauncherTest(OsdBase):
         self.assertGreater(ink, W * H // 200)                                  # and something is drawn
         self.assertIn("launcher        open", self.ctl("status"))
 
+    def hint_ink(self):
+        """how much of the hint line's band is not the ground: the line is drawn at 1010 of 1080, in 26-unit text"""
+        rows = self.shown()
+        self.assertIsNotNone(rows)
+        y0, y1 = int(985 * H / 1080), int(1040 * H / 1080)
+        return sum(1 for y in range(y0, y1) for x in range(0, W * 60 // 100) if rows[y][x * 4:x * 4 + 4] != GROUND)
+
+    def test_launcher_back_stay_leaves_back_out_of_the_hint(self):
+        keys = os.path.join(self.tmp.name, "keys.conf") if hasattr(self, "tmp") else None
+        if keys is None:
+            import tempfile
+            d = tempfile.mkdtemp()
+            self.addCleanup(lambda: __import__("shutil").rmtree(d, True))
+            keys = os.path.join(d, "keys.conf")
+        self.env["H713_OSD_KEYS_CONF"] = keys
+        self.start()
+        ink = {}
+        for mode in ("close", "stay"):
+            with open(keys, "w") as f:
+                f.write("launcher_back = %s\n" % mode)
+            self.launcher(line(1))
+            time.sleep(1.0)
+            ink[mode] = self.hint_ink()
+            self.launcher("close")
+            time.sleep(0.3)
+        self.assertGreater(ink["close"], ink["stay"] * 1.2, ink)               # "select, OK open, BACK close" is longer than "select, OK open"
+        self.assertGreater(ink["stay"], 0, ink)                                # and there still is a hint line
+
     def test_move_is_what_a_fresh_draw_shows(self):
         self.start()
         self.launcher(line(1))

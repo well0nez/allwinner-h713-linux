@@ -102,7 +102,7 @@ REPEAT = (500, 125)                         # ms: rc-core's, what the IR receive
 REPEAT_LIMITS = {"repeat_delay": (100, 2000), "repeat_rate": (0, 100)}   # (smallest, largest): read by h713-repeat and h713-pad, not here
 LIMITS = {"volume_step": 20, "focus_steps": 100}      # the largest value keys.conf may set
 DEFAULTS = {"volume_step": "5", "focus_steps": "20", "input_keys": "", "launcher_keys": "KEY_HOMEPAGE", "on_start": "launcher",
-            "launcher_idle": str(LAUNCHER_IDLE_S), "page_exit": "mode"}     # no input key until one is chosen; page_exit is read by the pages
+            "launcher_idle": str(LAUNCHER_IDLE_S), "page_exit": "mode", "launcher_back": "close"}     # no input key until one is chosen; page_exit is read by the pages
 
 
 def path(*parts):
@@ -153,6 +153,8 @@ class Config:
             elif key == "input_keys" and all(w in CODES for w in value.split()):
                 values[key] = value
             elif key == "page_exit" and value in ("mode", "launcher"):
+                values[key] = value
+            elif key == "launcher_back" and value in ("close", "stay"):
                 values[key] = value
             elif key == "launcher_idle" and value.isdigit() and int(value) <= LAUNCHER_IDLE_MAX:
                 values[key] = value
@@ -442,6 +444,7 @@ class Launcher:
         self.entries, self.sel, self.last, self.held, self.starting, self.rows = None, 0, 0.0, False, None, ""
         self.codes = {172}                   # the keys that open and close it (keys.conf launcher_keys; KEY_HOMEPAGE)
         self.idle_s = LAUNCHER_IDLE_S        # it closes after this long without a key; 0 = it stays until a key is pressed (keys.conf launcher_idle)
+        self.back_closes = True              # Back closes it (keys.conf launcher_back = close); stay: Back does nothing
         self.back = None                     # an `exec` entry with `return = launcher` that runs: {"entry", "proc"}
         self.reopen = None                   # the launcher is to open again: {"select", "until", "next"}
         self.started = float("-inf")         # when it last started a mode unit (the mode watch does not judge the switch)
@@ -525,8 +528,10 @@ class Launcher:
             if sel != self.sel:
                 self.sel = sel
                 self.osd("launcher %d" % sel, devices)
-        elif (code in self.codes or code == 158) and value == 1:
+        elif (code in self.codes or (code == 158 and (self.back_closes or self.starting))) and value == 1:
             self.close(devices)
+        elif code == 158 and not self.back_closes:
+            pass                             # launcher_back = stay: the launcher takes the key (all of its events) and nothing else happens
         elif code == 352 and value == 1:
             if not self.osd("launcher %d" % self.sel, devices):     # the same selection again: h713-osd still shows the page?
                 return True                                          # no: nothing is started blind, the launcher is closed
@@ -780,6 +785,7 @@ def run(once):
     focus, launcher, modes = Focus(), Launcher(), Modes()
     launcher.codes = conf.launcher_codes()
     launcher.idle_s = conf.number("launcher_idle")
+    launcher.back_closes = conf.values["launcher_back"] == "close"
     boot = None if os.path.exists(path(BOOT_FLAG)) else {"until": time.monotonic() + BOOT_WAIT_S, "next": 0.0,
                                                            "slept": time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()}
     while True:
@@ -787,6 +793,7 @@ def run(once):
             conf.load()
             launcher.codes = conf.launcher_codes()      # a changed launcher_keys counts at the next look, like the other keys.conf lines
             launcher.idle_s = conf.number("launcher_idle")
+            launcher.back_closes = conf.values["launcher_back"] == "close"
             modes.rescan()
             want = remote_devices()
             for p in set(devices) - set(want):

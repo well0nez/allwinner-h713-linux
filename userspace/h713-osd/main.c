@@ -40,7 +40,7 @@
 #define LINE	768	/* a launcher line carries the rows too */
 
 /* the paths, each with an environment override for the host tests */
-static const char *osd_socket, *tv_socket, *warp_conf, *osd_conf, *fake_clock;
+static const char *osd_socket, *tv_socket, *warp_conf, *osd_conf, *keys_conf, *fake_clock;
 static bool trace;			/* H713_OSD_TRACE=1: one journal line per refresh with wall-clock times */
 static double t_cmd;			/* CLOCK_REALTIME when the last command reached the socket */
 
@@ -233,6 +233,26 @@ static void rows_set(int r[PAGE_RANGES][4], int y0, int y1)	/* exactly this: non
 {
 	memset(r, 0, sizeof(int) * PAGE_RANGES * 4);
 	r[0][0] = y0, r[0][1] = y1, r[0][2] = 0, r[0][3] = 1 << 30;	/* the columns: the whole width, cut to the canvas where used */
+}
+
+/* keys.conf launcher_back = stay: Back does not close the launcher, so its hint does not say so. Read at every full draw of the launcher
+ * (an open of it): a file that is not there, or any other word, is the default (Back closes). */
+static void launcher_back_load(void)
+{
+	char line[LINE];
+	FILE *f = fopen(keys_conf, "r");
+
+	osd_launcher_back = 1;
+	if (!f)
+		return;
+	while (fgets(line, sizeof(line), f)) {
+		char key[32], val[32];
+
+		line[strcspn(line, "#\n")] = '\0';
+		if (sscanf(line, " %31[a-z_] = %31s", key, val) == 2 && !strcmp(key, "launcher_back"))
+			osd_launcher_back = strcmp(val, "stay") != 0;
+	}
+	fclose(f);
 }
 
 /* --- osd.conf: place, look, scale, seconds - read again when it changes ------------------------------ */
@@ -1484,6 +1504,7 @@ static bool launcher_cmd(const char *args, char *reply, size_t n)
 		return false;
 	}
 	memset(&lau.l, 0, sizeof(lau.l));
+	launcher_back_load();
 	for (int i = 2; i < k; i++, rows++) {
 		char *colon;
 
@@ -2060,6 +2081,7 @@ int main(int argc, char **argv)
 	tv_socket = env("H713_OSD_TV", "/run/h713-tv/ctl");
 	warp_conf = env("H713_OSD_WARP_CONF", WARP_CONF);
 	osd_conf = env("H713_OSD_CONF", "/etc/h713/osd.conf");
+	keys_conf = env("H713_OSD_KEYS_CONF", "/etc/h713/keys.conf");
 	fake_clock = env("H713_OSD_CLOCK", "");
 	trace = *env("H713_OSD_TRACE", "") == '1';
 	if (argc >= 2 && !strcmp(argv[1], "run"))

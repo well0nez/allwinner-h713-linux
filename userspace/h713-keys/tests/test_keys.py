@@ -833,6 +833,32 @@ class KeysTest(unittest.TestCase):
         self.assertIn("launcher: Browser shows nothing after 30 s", out)
         time.sleep(0.2)                                              # (systemctl is started, not waited for: it must be done before the directory goes)
 
+    def test_launcher_back_is_close_or_stay(self):
+        self.assertEqual(self.mod.Config().values["launcher_back"], "close")
+        for value, want in (("stay", "stay"), ("close", "close"), ("never", "close"), ("", "close")):
+            with open(os.path.join(self.root, "etc/h713/keys.conf"), "w") as f:
+                f.write("launcher_back = %s\n" % value)
+            self.assertEqual(self.mod.Config().values["launcher_back"], want, value)
+
+    def test_back_does_not_close_a_launcher_that_is_set_to_stay(self):
+        self.launcher_d()
+        launcher = self.mod.Launcher()
+        launcher.back_closes = False
+        launcher.open({})
+        self.assertIsNotNone(launcher.entries)
+        self.assertTrue(launcher.key(158, 1, {}))                              # the launcher takes the key ...
+        self.assertTrue(launcher.key(158, 0, {}))
+        self.assertIsNotNone(launcher.entries)                                 # ... and stays
+        self.assertTrue(launcher.key(172, 1, {}))                              # Home still closes it
+        self.assertIsNone(launcher.entries)
+
+    def test_back_still_closes_a_starting_page_with_launcher_back_stay(self):
+        launcher = self.waiting_launcher()
+        launcher.back_closes = False
+        launcher.key(352, 1, {})
+        self.assertTrue(launcher.key(158, 1, {}))
+        self.assertEqual((launcher.entries, launcher.starting), (None, None))
+
     def test_back_closes_a_starting_page_and_an_entry_without_wait_closes_at_once(self):
         launcher = self.waiting_launcher()
         launcher.key(352, 1, {})
