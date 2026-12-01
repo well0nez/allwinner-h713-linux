@@ -12,6 +12,7 @@ import sys
 import unittest
 from unittest import mock
 
+import fakedisk
 import support                 # puts the work dir on sys.path
 
 sys.path.insert(0, support.TOOLS)
@@ -135,6 +136,55 @@ class TheInstallTakesIt(unittest.TestCase):
                 support.quiet():
             cli._board_from_device(args, FakeDisk())
         self.assertEqual((args._profile, args._board, args._env_keys), (None, None, {}))
+
+
+class TheDumpOfTheFirstInstallNamesTheProjectToo(unittest.TestCase):
+    """A TEST image over our layout, with the first install's full dump in --dump: the dump
+    names the board, so the board file of the installed system is not asked - and then the
+    project id has to come from the dump as well. It did not: identify() over our layout
+    returns a panel_config with every key at None, _board_from_dump() took that for "the
+    device has one" and kept it, and the run stored no h713_project (issue #11, 23.11.2026:
+    hy300-2023-fw202312-test2 ran project 0x30 on a 0x34 board, black wall)."""
+
+    OUR_PARTS = (("hy310-boot", 14336, 262144), ("hy310-rootfs", 276480, 2097152))
+
+    def setUp(self):
+        from h713.identify import identify
+        self.tmp = support.workdir(self)
+        ours = fakedisk.make_our_layout_disk(os.path.join(self.tmp, "ours.img"), self.OUR_PARTS)
+        self.ident = identify(ours)
+        self.cli = _cli()
+        self.dump_dir = os.path.join(self.tmp, "backup")
+        os.makedirs(self.dump_dir)
+        open(self.cli.in_dump(self.dump_dir, self.cli.DUMP_FULL), "wb").close()
+
+    def _from_dump(self, project):
+        return {"profile": "hy300_2023/fw202312", "status": "profile-only", "variant": "fw202312",
+                "facts": {"panel_config": {"ProjectID": {"reserve0": project, "vendor": project}}}}
+
+    def test_our_layout_names_no_project_but_is_not_empty(self):
+        # the shape the old test fell for; if identify() ever returns nothing here, say so
+        self.assertEqual(self.ident.get("kind"), "ours")
+        self.assertTrue(self.ident["facts"]["panel_config"])
+        self.assertIsNone(self.cli._declared_project(self.ident))
+
+    def test_the_dumps_project_is_what_the_run_stores(self):
+        args = argparse.Namespace(command="install", _test_for="hy300_2023/fw202312",
+                                  dump_dir=self.dump_dir, _env_keys={})
+        with mock.patch.object(self.cli, "identify", return_value=self._from_dump(0x34)), \
+                support.quiet():
+            self.cli._board_from_dump(args, self.ident, None)
+        self.assertEqual(self.ident.get("profile"), "hy300_2023/fw202312")
+        self.assertEqual(self.cli._declared_project(self.ident), "0x34")
+
+    def test_a_dump_of_another_board_changes_nothing(self):
+        args = argparse.Namespace(command="install", _test_for="hy300_t08",
+                                  dump_dir=self.dump_dir, _env_keys={})
+        with mock.patch.object(self.cli, "identify", return_value=self._from_dump(0x34)), \
+                support.quiet():
+            self.cli._board_from_dump(args, self.ident, None)
+        self.assertIsNone(self.ident.get("profile"))
+        self.assertIsNone(self.cli._declared_project(self.ident))
 
 
 if __name__ == "__main__":

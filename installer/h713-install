@@ -494,7 +494,12 @@ def _board_from_dump(args, ident, disk=None):
                "install in %s: %s" % (dump_dir, (profile_of(found) or {}).get("name", found)))
     ident["profile"], ident["status"] = found, from_dump.get("status")
     ident["variant"] = from_dump.get("variant")
-    if not (ident.get("facts") or {}).get("panel_config"):
+    # The board's panel_config.ini went with Reserve0, so the dump's stands in -- asked by what
+    # it is needed for, the declared project id. Not by "is the device's empty": over our layout
+    # identify() fills every key of it with None, which is not empty, and so the dump's was
+    # never taken; the run then stored no h713_project and U-Boot stayed on the image's default
+    # (issue #11, 23.11.2026: a second TEST image ran project 0x30 on a 0x34 board).
+    if not _declared_project(ident):
         facts = dict(ident.get("facts") or {})
         facts["panel_config"] = (from_dump.get("facts") or {}).get("panel_config")
         ident["facts"] = facts
