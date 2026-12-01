@@ -823,6 +823,8 @@ int osd_launcher_bands(const struct osd_canvas *c, const struct osd_launcher *l,
 	return 2 * bands;
 }
 
+int osd_launcher_back = 1;
+
 void osd_launcher_draw(struct osd_canvas *c, const struct osd_launcher *l, int tile)
 {
 	int box[2 * (OSD_LAUNCHER_ROWS + 3)][4], tiles = osd_launcher_bands(c, l, box), bands = tiles / 2;
@@ -842,7 +844,7 @@ void osd_launcher_draw(struct osd_canvas *c, const struct osd_launcher *l, int t
 
 		osd_draw_row(c, &r, NULL);
 	} else if (band == n + 1) {
-		osd_draw_hint(c, 150, 1010, "select \xc2\xb7 OK open \xc2\xb7 BACK close", 1);
+		osd_draw_hint(c, 150, 1010, osd_launcher_back ? "select \xc2\xb7 OK open \xc2\xb7 BACK close" : "select \xc2\xb7 OK open", 1);
 	}					/* band n + 2: the ground alone */
 }
 

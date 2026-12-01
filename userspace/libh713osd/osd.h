@@ -133,6 +133,9 @@ int osd_launcher_bands(const struct osd_canvas *c, const struct osd_launcher *l,
 
 /* repaint one tile: the ground REPLACES its pixels, then its content is drawn over it. All of them, in any order, make the whole
  * opaque page; the hint's words are fixed ("select, OK open, BACK close"). Needs osd_font_open(). */
+/* Whether the launcher's hint line says "BACK close": 1 (the default), or 0 where Back does not close the launcher (keys.conf launcher_back = stay;
+ * h713-osd reads it). */
+extern int osd_launcher_back;
 void osd_launcher_draw(struct osd_canvas *c, const struct osd_launcher *l, int tile);
 
 /*

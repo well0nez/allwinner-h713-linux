@@ -624,7 +624,8 @@ for p in libfreetype-dev libpng-dev libbz2-dev libbrotli-dev zlib1g-dev; do
 done
 TV="$USERSPACE/h713-tv/h713-tv.aarch64-linux-gnu"; OSD="$USERSPACE/h713-osd/h713-osd.aarch64-linux-gnu"
 SETTINGS="$USERSPACE/h713-settings/h713-settings.aarch64-linux-gnu"; AF="$USERSPACE/h713-autofocus/h713-afmetric.aarch64-linux-gnu"
-in_common; tree_in userspace "$ROOT" userspace/h713-tv userspace/h713-osd userspace/h713-settings userspace/h713-autofocus userspace/libh713osd userspace/libh713geom
+REPEAT="$USERSPACE/h713-repeat/libh713-repeat.aarch64-linux-gnu.so"
+in_common; tree_in userspace "$ROOT" userspace/h713-tv userspace/h713-osd userspace/h713-settings userspace/h713-autofocus userspace/h713-repeat userspace/libh713osd userspace/libh713geom
 inp "sysroot ${SYSROOT_STAMP##*/}"
 if ! stamp_fits userspace; then
 	in_container "cd $WORK/userspace/h713-tv && make -s -B cross SYSROOT=$(c "$SYSROOT") CROSS_CC=clang" > "$OUT/h713-tv-cross.log" 2>&1 || { tail -20 "$OUT/h713-tv-cross.log"; die "cross-building h713-tv failed (log: $OUT/h713-tv-cross.log)"; }
@@ -640,12 +641,16 @@ if ! stamp_fits userspace; then
 	# but the image should carry it - the fallback is ten times slower on the A53.
 	in_container "cd $WORK/userspace/h713-autofocus && make -s -B cross SYSROOT=$(c "$SYSROOT") CROSS_CC=clang" > "$OUT/h713-afmetric-cross.log" 2>&1 || { tail -20 "$OUT/h713-afmetric-cross.log"; die "cross-building h713-afmetric failed (log: $OUT/h713-afmetric-cross.log)"; }
 	[[ -f "$AF" ]] || die "no $AF"
-	stamp_write userspace -- "$TV" "$OSD" "$SETTINGS" "$AF"
+	# Kodi's key repeat (docs/tools/h713-repeat.md): a preload library for cage, libc only; install-projekt.sh wants it.
+	in_container "cd $WORK/userspace/h713-repeat && make -s -B cross SYSROOT=$(c "$SYSROOT") CROSS_CC=clang" > "$OUT/h713-repeat-cross.log" 2>&1 || { tail -20 "$OUT/h713-repeat-cross.log"; die "cross-building h713-repeat fails (log: $OUT/h713-repeat-cross.log)"; }
+	[[ -f "$REPEAT" ]] || die "no $REPEAT"
+	stamp_write userspace -- "$TV" "$OSD" "$SETTINGS" "$AF" "$REPEAT"
 fi
 info "h713-tv $(stat -c %s "$TV") bytes, $(file -b "$TV" 2>/dev/null | cut -d, -f1-2)"
 info "h713-osd $(stat -c %s "$OSD") bytes, $(file -b "$OSD" 2>/dev/null | cut -d, -f1-2)"
 info "h713-settings $(stat -c %s "$SETTINGS") bytes, $(file -b "$SETTINGS" 2>/dev/null | cut -d, -f1-2)"
 info "h713-afmetric $(stat -c %s "$AF") bytes, $(file -b "$AF" 2>/dev/null | cut -d, -f1-2)"
+info "libh713-repeat $(stat -c %s "$REPEAT") bytes, $(file -b "$REPEAT" 2>/dev/null | cut -d, -f1-2)"
 
 # --- 6b. mesa (panfrost only, no LLVM) for the GPU path -----------------------
 # The revision for the source notes of the mesa and libva tarballs comes from here, the host: in the container a git worktree's

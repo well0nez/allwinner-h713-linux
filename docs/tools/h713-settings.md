@@ -27,9 +27,9 @@ the launcher opens again** with Settings chosen - Back goes one level back, and 
 | Status | End |
 |---|---|
 | 0 | Back at the top level (a test run that ends at the end of its input is 0 too) |
-| 10 | Home: everything closes |
+| 10 | Home: everything closes (with `page_exit = launcher` in keys.conf Home ends with 0: the launcher opens again) |
 | 11 | Power: the page closes, h713-power has the press |
-| 12 | no key for `--idle` seconds (120) |
+| 12 | no key for `--idle` seconds (120) (with `page_exit = launcher`: 0, the launcher opens again) |
 | 13 | the picture did not come back in time (`H713_SETTINGS_PATIENCE`, 10 s) |
 | 14 | h713-osd does not answer |
 | 15 | SIGTERM or SIGINT |
@@ -47,20 +47,22 @@ remote: when h713-osd cannot show it (no signal, not running) it does not open -
 A row that changed is drawn alone and only its rectangle is shown.
 
 **The remote.** The launcher starts its entries detached and lets go of the remote's devices, so the page opens them
-itself - the Bluetooth remote (`1d5a:c081`) and the IR receiver (`sunxi-ir`), as h713-keys finds them - and holds them
+itself - the Bluetooth remote (`1d5a:c081`), the IR receiver (`sunxi-ir`) and the virtual keyboard of [h713-pad](h713-pad.md) (`h713-pad`), as h713-keys finds them - and holds them
 alone (`EVIOCGRAB`) while it is open: Kodi under cage gets nothing from the navigation. h713-keys and h713-power see nothing
 meanwhile, so the keys that matter are done here: volume (`volume_step` of `keys.conf`; louder and quieter lift a mute),
 mute and the focus keys by the same commands as the rows, and a Power press goes to h713-power as the datagram h713-keys
-sends (`/run/h713-power.sock`, `down`) after the remote is given back; h713-power then starts the press itself, so a 3 s hold still powers off. Home and Back at the top close the page; so does
+sends (`/run/h713-power.sock`, `down`) after the remote is given back; h713-power then starts the press itself, so a 3 s hold still powers off. Home and Back at the top close the page, and so does a launcher key other than Home (`launcher_keys` of `keys.conf`, e.g. a source key on `KEY_RECORD`), which ends like Back at the top so that the launcher opens again; so does
 `--idle` seconds (default 120) without a key, and a signal that goes (the page cannot be seen any more). A device that cannot
 be held means no page: a page whose keys Kodi shares is worse than none.
+
+Another keyboard (any device with Esc, Enter, A and Up in its key bitmap) is held while the page is open and moves it: the arrows, Enter, keypad Enter, OK or Select for OK, Esc, Backspace or Back for Back, and Home or the home-page key for Home. Its volume, mute and focus keys are Kodi's, not the page's. The other nodes of the same device (the same Bluetooth address: a phone's media keys and pointer) are held with it and give the page nothing. A keyboard that cannot be held is left out with a line on stderr; the page opens without it. The page looks again every 2 s: a keyboard that connects or pairs again while it is open is held too, and a device that has gone is dropped.
 
 ## The keys
 
 | Key | In the areas | In the rows | In a choice | Adjusting corners |
 |---|---|---|---|---|
 | Up / Down | change the area | change the row | change the option | move the corner |
-| Left / Right | (Right: into the rows) | slider and switch: change the value at once; a slider judged on the picture: the first press moves it and shrinks the page to its pill | | move the corner |
+| Left / Right | (Right: into the rows) | slider and switch: change the value at once; a slider judged on the picture: the first press moves it and shrinks the page to its pill; on any other row Left goes back to the areas | | move the corner |
 | OK | into the rows | switch: flip; choice: open its options; action: run it; corners: start; a slider judged on the picture: open its pill | take the option | next corner |
 | Back | close the page (exit 0: the launcher opens again) | back to the areas | cancel | done |
 

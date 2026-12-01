@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-2.0
+#
+# h713-pad: a gamepad as a keyboard. The daemon takes a gamepad exclusively when one shows up and emits keys on a virtual keyboard
+# "h713-pad" (/dev/uinput), which h713-keys, h713-settings and Kodi read. Without /dev/uinput (a kernel without CONFIG_INPUT_UINPUT)
+# the unit is skipped.
+[Unit]
+Description=H713: a gamepad as a keyboard (h713-pad)
+ConditionPathExists=/dev/uinput
+After=systemd-modules-load.service
+
+[Service]
+ExecStart=/usr/local/sbin/h713-pad
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

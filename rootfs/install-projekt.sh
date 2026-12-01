@@ -32,6 +32,7 @@
 #       (h713-mode everywhere, the two sleep units with --standby)
 #   5i. h713-keys + unit (enabled) + keys.conf - the stock remote's keys (volume, mute, focus) -
 #       and h713-osd (cross-built) + unit (enabled) + osd.conf - the overlays over the picture
+#   5i2. h713-pad + unit (enabled) + pad.conf - a gamepad as a keyboard (uinput) for the launcher, the settings page and Kodi
 #   5j. h713-cpufreq + unit (enabled) - schedutil's rate limit and the GPU's interrupt threads
 #       out of the real-time class, once per boot (replaces the tmpfiles line of 11.10.)
 #   5k. h713-lamp + unit (enabled) - the lamp mode kept in /etc/h713/lamp.conf, set at boot;
@@ -76,7 +77,10 @@ H713_OSD_SRC=${H713_OSD_SRC:-$PROJECT_ROOT/userspace/h713-osd}
 H713_OSD_BIN=${H713_OSD_BIN:-$H713_OSD_SRC/h713-osd.aarch64-linux-gnu}
 H713_SETTINGS_SRC=${H713_SETTINGS_SRC:-$PROJECT_ROOT/userspace/h713-settings}
 H713_SETTINGS_BIN=${H713_SETTINGS_BIN:-$H713_SETTINGS_SRC/h713-settings.aarch64-linux-gnu}
+H713_REPEAT_SRC=${H713_REPEAT_SRC:-$PROJECT_ROOT/userspace/h713-repeat}
+H713_REPEAT_SO=${H713_REPEAT_SO:-$H713_REPEAT_SRC/libh713-repeat.aarch64-linux-gnu.so}
 H713_CPUFREQ_SRC=${H713_CPUFREQ_SRC:-$PROJECT_ROOT/userspace/h713-cpufreq}
+H713_PAD_SRC=${H713_PAD_SRC:-$PROJECT_ROOT/userspace/h713-pad}
 H713_LAMP_SRC=${H713_LAMP_SRC:-$PROJECT_ROOT/userspace/h713-lamp}
 # crust, built by release/build-all.sh from crust-h713/ - a build product of ours, not a vendor file,
 # so it is not in FORBIDDEN_NAMES. The name is the board's: the rootfs can be built without a board,
@@ -240,6 +244,38 @@ board_focus() {
 	printf '%s %s' "$h" "$s"
 }
 
+# LAUNCHER_KEYS of boards/$H713_BOARD (variant.env over board.env): the kernel key names that open and close the launcher (keys.conf
+# launcher_keys, default KEY_HOMEPAGE). Unset: the file keeps its default. Only keys that open the launcher and have no other meaning:
+# KEY_HOMEPAGE and the names h713-settings knows as launcher keys (its launcher_keys_load, all of them in h713-keys' CODES table); a
+# key with a meaning of its own (power, volume, the arrows) would lose it, and a name h713-keys does not know makes it reject the
+# whole line. Anything else stops the build.
+board_launcher_keys() {
+	local env="$PROJECT_ROOT/boards/$H713_BOARD/board.env" got word
+	local allowed=" KEY_HOMEPAGE KEY_RECORD KEY_MENU KEY_F3 KEY_F6 KEY_SEARCH KEY_VOICECOMMAND KEY_MICMUTE "
+	got=$( set +u; . "$env" >/dev/null 2>&1 || exit 1
+		[[ -z "$H713_VARIANT" ]] || . "${env%/board.env}/variants/$H713_VARIANT/variant.env" >/dev/null 2>&1 || exit 1
+		printf '%s' "${LAUNCHER_KEYS:-}" ) || { warn "boards/$H713_BOARD: board.env not sourceable"; return 1; }
+	for word in $got; do
+		[[ "$word" =~ ^KEY_[A-Z0-9_]+$ ]] || \
+			{ warn "boards/$H713_BOARD: LAUNCHER_KEYS '$word' is not a kernel key name like KEY_RECORD"; return 1; }
+		[[ "$allowed" == *" $word "* ]] || \
+			{ warn "boards/$H713_BOARD: LAUNCHER_KEYS '$word' is not a key that can open the launcher (one of:$allowed)"; return 1; }
+	done
+	printf '%s' "$got"
+}
+
+# launcher_keys into the tree's keys.conf. A launcher that Home does not open leaves Home to Kodi (its Home screen), so Kodi's keymap
+# that sends Home to nothing (h713-home.xml, which only the launcher's Home needs) is taken out of the tree then.
+set_launcher_keys() {
+	local tree="$1" keys="$2" conf="$1/etc/h713/keys.conf"
+	grep -q '^launcher_keys *=' "$conf" || return 1
+	sed -i "s/^launcher_keys *=.*/launcher_keys = $keys/" "$conf"
+	case " $keys " in
+	*" KEY_HOMEPAGE "*) ;;
+	*) rm -f -- "$tree/var/lib/h713-kodi/.kodi/userdata/keymaps/h713-home.xml" ;;
+	esac
+}
+
 # /etc/h713/keystone.conf as the image carries it: the tool's defaults with the board's KEYSTONE over
 # them. A key the tool does not have, or a value it cannot read, stops the build.
 keystone_conf() {
@@ -270,6 +306,38 @@ for name, default, _ in m.DEFAULTS:
         print("# degrees, -30..30: + when the RIGHT side of the picture is the higher one; the settings page writes it")
     print("%s = %s" % (name, over.get(name, default)))
 PY
+}
+
+# REPEAT_DELAY_MS and REPEAT_RATE of boards/$H713_BOARD (variant.env over board.env), as "DELAY RATE" with "-" for unset: how a held key
+# repeats in Kodi (keys.conf repeat_delay, 100..2000 ms, and repeat_rate, 0..100 a second; docs/tools/h713-repeat.md). Unset: the file keeps
+# cage's own 600 ms and 25 a second. A value out of range, or not a number, stops the build.
+board_repeat() {
+	local env="$PROJECT_ROOT/boards/$H713_BOARD/board.env" got d r
+	got=$( set +u; . "$env" >/dev/null 2>&1 || exit 1
+		[[ -z "$H713_VARIANT" ]] || . "${env%/board.env}/variants/$H713_VARIANT/variant.env" >/dev/null 2>&1 || exit 1
+		printf '%s %s' "${REPEAT_DELAY_MS:--}" "${REPEAT_RATE:--}" ) || { warn "boards/$H713_BOARD: board.env not sourceable"; return 1; }
+	read -r d r <<< "$got"
+	# 10#: a value with a leading zero is a decimal number here, not an octal one (and 08 is no error of the arithmetic)
+	[[ "$d" == - ]] || { [[ "$d" =~ ^[0-9]{1,4}$ ]] && ((10#$d >= 100 && 10#$d <= 2000)); } || \
+		{ warn "boards/$H713_BOARD: REPEAT_DELAY_MS '$d' is not 100..2000"; return 1; }
+	[[ "$r" == - ]] || { [[ "$r" =~ ^[0-9]{1,3}$ ]] && ((10#$r <= 100)); } || \
+		{ warn "boards/$H713_BOARD: REPEAT_RATE '$r' is not 0..100"; return 1; }
+	[[ "$d" == - ]] || d=$((10#$d))
+	[[ "$r" == - ]] || r=$((10#$r))
+	printf '%s %s' "$d" "$r"
+}
+
+# repeat_delay and repeat_rate into the tree's keys.conf ("-" leaves a line as it is)
+set_key_repeat() {
+	local conf="$1/etc/h713/keys.conf" delay="$2" rate="$3"
+	if [[ "$delay" != - ]]; then
+		grep -q '^repeat_delay *=' "$conf" || return 1
+		sed -i "s/^repeat_delay *=.*/repeat_delay = $delay/" "$conf"
+	fi
+	if [[ "$rate" != - ]]; then
+		grep -q '^repeat_rate *=' "$conf" || return 1
+		sed -i "s/^repeat_rate *=.*/repeat_rate = $rate/" "$conf"
+	fi
 }
 
 # ---------------------------------------------------------------------------
@@ -321,6 +389,18 @@ check_sources() {
 		info "cross-build it:  make -C ${H713_SETTINGS_SRC#"$PROJECT_ROOT"/} cross SYSROOT=..."
 		errors=1
 	fi
+	if [[ -f "$H713_REPEAT_SO" ]]; then
+		local rkind; rkind=$(file -b "$H713_REPEAT_SO" 2>/dev/null || echo '?')
+		case "$rkind" in
+		*aarch64*|*ARM\ aarch64*) : ;;
+		'?') warn "file(1) is missing -- the architecture of libh713-repeat is unchecked" ;;
+		*) warn "libh713-repeat is NOT aarch64: $rkind"; errors=1 ;;
+		esac
+	else
+		warn "libh713-repeat is missing: $H713_REPEAT_SO"
+		info "cross-build it:  make -C ${H713_REPEAT_SRC#"$PROJECT_ROOT"/} cross SYSROOT=..."
+		errors=1
+	fi
 	for f in "$H713_OSD_SRC/h713-osd.service" "$H713_OSD_SRC/osd.conf" "$H713_OSD_SRC/README.md" \
 		 "$H713_KEYS_SRC/h713-keys.service" "$H713_KEYS_SRC/keys.conf" "$H713_KEYS_SRC/README.md" "$H713_KEYS_SRC/70-h713-remote.rules"; do
 		[[ -r "$f" ]] || { warn "missing: $f"; errors=1; }
@@ -365,6 +445,8 @@ check_sources() {
 		{ warn "missing: h713-features or h713-features.service in $H713_FEATURES_SRC"; errors=1; }
 	[[ -x "$H713_CPUFREQ_SRC/h713-cpufreq" && -f "$H713_CPUFREQ_SRC/h713-cpufreq.service" ]] || \
 		{ warn "missing: h713-cpufreq or h713-cpufreq.service in $H713_CPUFREQ_SRC"; errors=1; }
+	[[ -x "$H713_PAD_SRC/h713-pad" && -f "$H713_PAD_SRC/h713-pad.service" && -f "$H713_PAD_SRC/pad.conf" ]] || \
+		{ warn "missing: h713-pad, h713-pad.service or pad.conf in $H713_PAD_SRC"; errors=1; }
 	[[ -x "$H713_LAMP_SRC/h713-lamp" && -f "$H713_LAMP_SRC/h713-lamp.service" ]] || \
 		{ warn "missing: h713-lamp or h713-lamp.service in $H713_LAMP_SRC"; errors=1; }
 	if [[ -n "$H713_BOARD" ]] && ! board_features >/dev/null; then errors=1; fi
@@ -372,6 +454,7 @@ check_sources() {
 	if [[ -n "$H713_BOARD" ]] && ! board_volume_curve >/dev/null; then errors=1; fi
 	if [[ -n "$H713_BOARD" ]] && ! board_focus >/dev/null; then errors=1; fi
 	if [[ -x "$H713_KS_SRC/h713-keystone" ]] && ! keystone_conf >/dev/null; then errors=1; fi
+	if [[ -n "$H713_BOARD" ]] && ! board_launcher_keys >/dev/null; then errors=1; fi
 	if [[ -n "$H713_CRUST_BIN" ]]; then
 		[[ -f "$H713_CRUST_BIN" && -n "$H713_BOARD" ]] || \
 			{ warn "H713_CRUST_BIN=$H713_CRUST_BIN: missing, or no H713_BOARD to name it after"; errors=1; }
@@ -379,6 +462,7 @@ check_sources() {
 	if ((H713_STANDBY)); then
 		[[ -n "$H713_CRUST_BIN" ]] || { warn "H713_STANDBY=1 without H713_CRUST_BIN: no standby without crust"; errors=1; }
 	fi
+	if [[ -n "$H713_BOARD" ]] && ! board_repeat >/dev/null; then errors=1; fi
 	[[ -x "$H713_POWER_SRC/h713-power" && -f "$H713_POWER_SRC/h713-power.service" && -f "$H713_POWER_SRC/power.conf" ]] || \
 		{ warn "missing: h713-power, h713-power.service or power.conf in $H713_POWER_SRC"; errors=1; }
 	[[ -x "$H713_POWER_SRC/h713-mips-restart" ]] || \
@@ -489,6 +573,8 @@ if ((DRY_RUN)); then
        README.md of both -> /usr/local/share/doc/h713-keys/, /usr/local/share/doc/h713-osd/
        ${H713_SETTINGS_BIN#"$PROJECT_ROOT"/} -> /usr/local/bin/h713-settings (the settings page, started by the launcher's
            entry launcher.d/50-settings.conf of the desktop profile), README.md -> /usr/local/share/doc/h713-settings/
+    5i2. h713-pad
+       h713-pad -> /usr/local/sbin/, h713-pad.service enabled, pad.conf -> /etc/h713/ (a gamepad as a keyboard)
     5j. h713-cpufreq
        h713-cpufreq -> /usr/local/sbin/, h713-cpufreq.service enabled (rate limit 20 ms, GPU
        interrupt threads SCHED_OTHER - the table in the script)
@@ -803,6 +889,15 @@ install -m 0644 "$H713_KEYS_SRC/h713-keys.service" "$TREE/etc/systemd/system/h71
 install -D -m 0644 "$H713_KEYS_SRC/70-h713-remote.rules" "$TREE/etc/udev/rules.d/70-h713-remote.rules"   # OK and Menu to codes a client gets
 ln -sfn ../h713-keys.service "$TREE/etc/systemd/system/multi-user.target.wants/h713-keys.service"
 [[ -f "$TREE/etc/h713/keys.conf" ]] || install -m 0644 "$H713_KEYS_SRC/keys.conf" "$TREE/etc/h713/keys.conf"
+# the board's key repeat (board.env REPEAT_DELAY_MS, REPEAT_RATE): what h713-repeat and h713-pad read
+if [[ -n "$H713_BOARD" ]]; then
+	BR=$(board_repeat) || die "boards/$H713_BOARD: REPEAT_DELAY_MS/REPEAT_RATE not usable (see above)"
+	read -r RD RR <<< "$BR"
+	if [[ "$RD" != - || "$RR" != - ]]; then
+		set_key_repeat "$TREE" "$RD" "$RR" || die "/etc/h713/keys.conf has no repeat_delay or repeat_rate line"
+		info "keys.conf: repeat_delay = $RD, repeat_rate = $RR (board $H713_BOARD; - is unchanged)"
+	fi
+fi
 # the board's focus (board.env FOCUS_STEPS, FOCUS_HOMING): one press's travel, and no reference run at probe
 if [[ -n "$H713_BOARD" ]]; then
 	BF=$(board_focus) || die "boards/$H713_BOARD: FOCUS_HOMING/FOCUS_STEPS not usable (see above)"
@@ -820,6 +915,13 @@ if [[ -n "$H713_BOARD" ]]; then
 		info "/etc/modprobe.d/h713-focus.conf: homing=0 (board $H713_BOARD)"
 	fi
 fi
+if [[ -n "$H713_BOARD" ]]; then
+	LK=$(board_launcher_keys) || die "boards/$H713_BOARD: LAUNCHER_KEYS not usable (see above)"
+	if [[ -n "$LK" ]]; then
+		set_launcher_keys "$TREE" "$LK" || die "/etc/h713/keys.conf has no launcher_keys line"
+		info "keys.conf: launcher_keys = $LK (board $H713_BOARD)"
+	fi
+fi
 install -D -m 0644 "$H713_KEYS_SRC/README.md" "$TREE/usr/local/share/doc/h713-keys/README.md"
 install -m 0755 "$H713_OSD_BIN" "$TREE/usr/local/sbin/h713-osd"
 install -m 0644 "$H713_OSD_SRC/h713-osd.service" "$TREE/etc/systemd/system/h713-osd.service"
@@ -830,6 +932,17 @@ info "/usr/local/sbin/h713-keys and h713-osd, both units enabled, /etc/h713/keys
 install -m 0755 "$H713_SETTINGS_BIN" "$TREE/usr/local/bin/h713-settings"
 install -D -m 0644 "$H713_SETTINGS_SRC/README.md" "$TREE/usr/local/share/doc/h713-settings/README.md"
 info "/usr/local/bin/h713-settings (the settings page; the launcher entry is the desktop profile's)"
+# the key repeat of Kodi's compositor (docs/tools/h713-repeat.md): loaded into cage by h713-kodi.service, which the desktop profile has
+install -D -m 0644 "$H713_REPEAT_SO" "$TREE/usr/local/lib/h713/libh713-repeat.so"
+info "/usr/local/lib/h713/libh713-repeat.so (cage's key repeat from /etc/h713/keys.conf)"
+
+# --- 5i2. h713-pad: a gamepad as a keyboard (uinput); the launcher, the settings page and Kodi read the keyboard ---
+say "h713-pad"
+install -m 0755 "$H713_PAD_SRC/h713-pad" "$TREE/usr/local/sbin/h713-pad"
+install -m 0644 "$H713_PAD_SRC/h713-pad.service" "$TREE/etc/systemd/system/h713-pad.service"
+ln -sfn ../h713-pad.service "$TREE/etc/systemd/system/multi-user.target.wants/h713-pad.service"
+[[ -f "$TREE/etc/h713/pad.conf" ]] || install -D -m 0644 "$H713_PAD_SRC/pad.conf" "$TREE/etc/h713/pad.conf"
+info "/usr/local/sbin/h713-pad, h713-pad.service enabled, /etc/h713/pad.conf"
 
 # --- 5j. h713-cpufreq: the CPU clock under the warp's load ---------------------
 say "h713-cpufreq"

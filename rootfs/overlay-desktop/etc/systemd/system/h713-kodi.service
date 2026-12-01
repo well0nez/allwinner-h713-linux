@@ -32,7 +32,7 @@
 #   and then this unit - for every way into the sleep, Kodi's own Suspend menu included. Before h713-sleep-pre this unit ended
 #   itself with Conflicts=sleep.target, which lost the fact that it had been running.
 # * The power key is h713-power's, the volume keys and Home are h713-keys' (with h713-osd's overlay over Kodi, Home opens the
-#   launcher): userdata/keymaps/h713-power.xml maps them to nothing in Kodi. While the launcher is open h713-keys holds the
+#   launcher): userdata/keymaps/h713-power.xml (power, volume) and h713-home.xml (Home) map them to nothing in Kodi. While the launcher is open h713-keys holds the
 #   remote's devices, so Kodi gets no key at all. The remote's OK and Menu reach Kodi as KEY_ENTER and KEY_COMPOSE
 #   (/etc/udev/rules.d/70-h713-remote.rules): xkb gives a client no evdev code above 247, which KEY_OK and KEY_SELECT are.
 # * cage reads the remote and the keys itself through libinput and seatd; the warp's server has no wl_seat.
@@ -81,6 +81,9 @@ Environment=WAYLAND_DISPLAY=/run/h713-warp/wayland
 Environment=WLR_BACKENDS=wayland,libinput
 Environment=WLR_RENDER_DRM_DEVICE=/dev/dri/by-path/platform-1800000.gpu-render
 Environment=WLR_RENDERER=gles2
+# How fast a held key repeats: cage hard-codes 25 a second after 600 ms, h713-repeat stands in front of that one call and takes the numbers
+# from /etc/h713/keys.conf (repeat_rate, repeat_delay; docs/tools/h713-repeat.md). A library that is not there is skipped by the loader.
+Environment=LD_PRELOAD=/usr/local/lib/h713/libh713-repeat.so
 ExecStartPre=/bin/mkdir -p /tmp/h713-kodi
 ExecStartPre=+/usr/local/sbin/h713-kodi-switch source
 ExecStart=/usr/bin/cage -- /usr/bin/kodi-standalone --windowing=wayland

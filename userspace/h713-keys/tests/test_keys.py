@@ -21,7 +21,7 @@ PROG = os.path.join(HERE, "..", "h713-keys")
 EVENT = struct.Struct("qqHHi")
 KEY = {"up": 115, "down": 114, "mute": 113, "f4": 62, "f5": 63, "record": 167, "power": 116, "home": 172, "search": 217,
        "select": 353, "enter": 28, "compose": 127, "nav_up": 103, "nav_down": 108, "ok": 352, "back": 158, "left": 105,
-       "click": 272}
+       "click": 272, "esc": 1, "backspace": 14, "kbd_home": 102}
 
 
 class FakeServer(threading.Thread):
@@ -129,10 +129,25 @@ class KeysTest(unittest.TestCase):
         self.osds.stop()
         self.tmp.cleanup()
 
-    def device(self, n, name, ids):
+    @staticmethod
+    def key_bitmap(keys):
+        bits, words = sum(1 << k for k in keys), []
+        while bits:
+            words.append("%x" % (bits & (2**64 - 1)))
+            bits >>= 64
+        return " ".join(reversed(words)) or "0"
+
+    def keyboard(self):
+        """the "USB keyboard" (event2) has the keys of a keyboard from here on"""
+        with open(os.path.join(self.root, "sys/class/input/event2/device/capabilities/key"), "w") as f:
+            f.write(self.key_bitmap(range(1, 120)))
+
+    def device(self, n, name, ids, keys=(), uniq=""):
+        """keys: the key codes the device has, as sysfs prints them (capabilities/key: longs of 64 bits, the highest first)"""
         d = os.path.join(self.root, "sys/class/input/event%d/device" % n)
         os.makedirs(os.path.join(d, "id"))
-        for f, v in (("name", name), ("id/vendor", ids[0]), ("id/product", ids[1])):
+        os.makedirs(os.path.join(d, "capabilities"))
+        for f, v in (("name", name), ("id/vendor", ids[0]), ("id/product", ids[1]), ("capabilities/key", self.key_bitmap(keys)), ("uniq", uniq)):
             with open(os.path.join(d, f), "w") as fh:
                 fh.write(v + "\n")
         os.makedirs(os.path.join(self.root, "dev/input"), exist_ok=True)
@@ -307,10 +322,60 @@ class KeysTest(unittest.TestCase):
         self.run_once()
         self.assertFalse(os.path.exists(self.focus_log))
 
+    def test_the_gamepad_keyboard_is_read_like_the_remote(self):
+        self.device(3, name="h713-pad", ids=("0006", "1209"))          # h713-pad's virtual keyboard
+        self.press("f4", dev=3)
+        self.run_once()
+        with open(self.focus_log) as f:
+            self.assertEqual(f.read().split(), ["up", "20"])
+
+    def test_a_keyboard_is_found_by_its_keys_not_its_name(self):
+        self.keyboard()
+        self.device(3, name="mouse", ids=("046d", "c077"), keys=[272, 273, 274])
+        self.device(4, name="Pro Controller", ids=("057e", "2009"), keys=range(304, 318))
+        self.assertEqual([os.path.basename(p) for p in self.mod.keyboard_devices()], ["event2"])
+        self.assertEqual(sorted(os.path.basename(p) for p in self.mod.remote_devices()), ["event0", "event1"])
+
+    def test_the_other_nodes_of_a_keyboard_are_its_siblings(self):
+        """a phone in keyboard mode is a keyboard, a consumer control and a mouse: three nodes, one Bluetooth address"""
+        with open(os.path.join(self.root, "sys/class/input/event2/device/uniq"), "w") as f:
+            f.write("aa:bb:cc:dd:ee:01\n")
+        self.keyboard()
+        self.device(3, name="phone Consumer Control", ids=("0046", "1200"), keys=[113, 114, 115], uniq="aa:bb:cc:dd:ee:01")
+        self.device(4, name="phone Mouse", ids=("0046", "1200"), keys=[272], uniq="aa:bb:cc:dd:ee:01")
+        self.device(5, name="another mouse", ids=("046d", "c077"), keys=[272], uniq="11:22:33:44:55:66")
+        self.device(6, name="gpio-keys", ids=("0019", "0001"), keys=[116])                         # no address: not a sibling of anything
+        self.assertEqual([os.path.basename(p) for p in self.mod.keyboard_devices()], ["event2", "event3", "event4"])
+
+    def test_the_siblings_are_held_with_the_keyboard_and_their_keys_are_not_the_launchers(self):
+        self.keyboard()
+        with open(os.path.join(self.root, "sys/class/input/event2/device/uniq"), "w") as f:
+            f.write("aa:bb:cc:dd:ee:01\n")
+        self.device(3, name="phone Consumer Control", ids=("0046", "1200"), keys=[113, 114, 115], uniq="aa:bb:cc:dd:ee:01")
+        self.launcher_d()
+        calls = self.grabs()
+        self.keys("home", "back")
+        self.press("up", dev=3)                      # a volume key of the phone's media node: nobody's while the launcher is open
+        self.run_once()
+        self.assertEqual([c for c in calls if c[0] == "event3"], [("event3", True), ("event3", False)])
+        self.assertEqual(self.tv.volume, 50)
+
     def test_ir_receiver_is_read(self):
         self.press("up", dev=0)
         self.run_once()
         self.assertEqual(self.tv.volume, 55)
+
+    def test_repeat_lines_are_known_and_checked(self):
+        # read by h713-repeat (cage) and h713-pad, but keys.conf is one file: no "ignored" warning for them, and a value out of range is one
+        with open(os.path.join(self.root, "etc/h713/keys.conf"), "w") as f:
+            f.write("repeat_delay = 500\nrepeat_rate = 15\n")
+        v = self.mod.Config().values
+        self.assertEqual((v["repeat_delay"], v["repeat_rate"]), ("500", "15"))
+        with open(os.path.join(self.root, "etc/h713/keys.conf"), "w") as f:
+            f.write("repeat_delay = 50\nrepeat_rate = 101\n")
+        v = self.mod.Config().values
+        self.assertNotIn("repeat_delay", v)                                          # not valid: not taken (the file's readers use their own defaults)
+        self.assertNotIn("repeat_rate", v)
 
     def test_power_is_left_to_h713_power(self):
         self.press("power")
@@ -430,6 +495,69 @@ class KeysTest(unittest.TestCase):
         self.run_once()
         self.assertEqual(self.osds.lines, ["launcher 0;HDMI 1080p60;hdmi:HDMI input;film:Kodi;>power:Standby"])   # 59.94 -> 60
         self.assertEqual(sorted(calls), [("event0", True), ("event1", True)])      # the IR receiver and the remote, no keyboard
+
+    def test_launcher_keys_opens_the_launcher_on_the_named_key(self):
+        """A remote with a source key can give Home to Kodi: keys.conf launcher_keys = KEY_RECORD"""
+        self.launcher_d()
+        with open(os.path.join(self.root, "etc/h713/keys.conf"), "w") as f:
+            f.write("launcher_keys = KEY_RECORD\n")
+        calls = self.grabs()
+        self.press("record")
+        self.press("record", value=0)       # the grab waits for the release of the launcher key, as for Home
+        self.run_once()
+        self.assertEqual(self.osds.lines, ["launcher 0;HDMI 1080p60;hdmi:HDMI input;film:Kodi;>power:Standby"])
+        self.assertEqual(sorted(calls), [("event0", True), ("event1", True)])
+
+    def test_launcher_keys_leaves_home_to_kodi(self):
+        self.launcher_d()
+        with open(os.path.join(self.root, "etc/h713/keys.conf"), "w") as f:
+            f.write("launcher_keys = KEY_RECORD\n")
+        calls = self.grabs()
+        self.keys("home")                   # no longer the launcher's: it reaches Kodi (browser_home), nothing is held
+        self.run_once()
+        self.assertEqual(self.osds.lines, [])
+        self.assertEqual(calls, [])
+
+    def test_launcher_keys_default_is_home(self):
+        self.assertEqual(self.mod.Config().launcher_codes(), {172})
+
+    def test_launcher_idle_default_is_90_and_keys_conf_sets_it(self):
+        self.assertEqual(self.mod.Config().number("launcher_idle"), 90)
+        with open(os.path.join(self.root, "etc/h713/keys.conf"), "w") as f:
+            f.write("launcher_idle = 600\n")
+        self.assertEqual(self.mod.Config().number("launcher_idle"), 600)
+        with open(os.path.join(self.root, "etc/h713/keys.conf"), "w") as f:
+            f.write("launcher_idle = 0\n")
+        self.assertEqual(self.mod.Config().number("launcher_idle"), 0)
+
+    def test_launcher_idle_rejects_what_is_not_a_number_of_seconds(self):
+        for bad in ("-5", "soon", "", "86401"):
+            with open(os.path.join(self.root, "etc/h713/keys.conf"), "w") as f:
+                f.write("launcher_idle = %s\n" % bad)
+            self.assertEqual(self.mod.Config().number("launcher_idle"), 90, bad)
+
+    def test_a_launcher_with_launcher_idle_zero_stays_open(self):
+        self.launcher_d()
+        l = self.mod.Launcher()
+        fd = os.open(os.path.join(self.root, "dev/input/event1"), os.O_RDONLY | os.O_NONBLOCK)
+        l.open({"event1": fd})
+        l.idle_s = 0
+        l.last -= 100000
+        l.tick({"event1": fd})
+        self.assertIsNotNone(l.entries)
+        os.close(fd)
+
+    def test_page_exit_is_mode_or_launcher(self):
+        self.assertEqual(self.mod.Config().values["page_exit"], "mode")
+        for value, want in (("launcher", "launcher"), ("mode", "mode"), ("hdmi", "mode"), ("", "mode")):
+            with open(os.path.join(self.root, "etc/h713/keys.conf"), "w") as f:
+                f.write("page_exit = %s\n" % value)
+            self.assertEqual(self.mod.Config().values["page_exit"], want, value)
+
+    def test_launcher_keys_rejects_an_unknown_name(self):
+        with open(os.path.join(self.root, "etc/h713/keys.conf"), "w") as f:
+            f.write("launcher_keys = KEY_NOPE\n")
+        self.assertEqual(self.mod.Config().launcher_codes(), {172})
 
     def test_the_grab_waits_for_the_release_of_home(self):
         """15.10.2026: a grab while Home is down lost its release for cage, cage held Home down and Kodi repeated it at 30 Hz"""
@@ -638,7 +766,7 @@ class KeysTest(unittest.TestCase):
         self.launcher_d()
         conf, launcher = self.mod.Config(), self.mod.Launcher()
         self.mod.boot_launcher(launcher, {}, conf, self.start_state())
-        self.mod.LAUNCHER_IDLE_S = 0
+        launcher.idle_s = 0.001
         launcher.tick({})
         self.assertIsNotNone(launcher.entries)                       # a launcher opened by Home would be closed now
         launcher.key(103, 1, {})                                      # the first key: the idle limit counts from here
@@ -705,6 +833,32 @@ class KeysTest(unittest.TestCase):
         self.assertIn("launcher: Browser shows nothing after 30 s", out)
         time.sleep(0.2)                                              # (systemctl is started, not waited for: it must be done before the directory goes)
 
+    def test_launcher_back_is_close_or_stay(self):
+        self.assertEqual(self.mod.Config().values["launcher_back"], "close")
+        for value, want in (("stay", "stay"), ("close", "close"), ("never", "close"), ("", "close")):
+            with open(os.path.join(self.root, "etc/h713/keys.conf"), "w") as f:
+                f.write("launcher_back = %s\n" % value)
+            self.assertEqual(self.mod.Config().values["launcher_back"], want, value)
+
+    def test_back_does_not_close_a_launcher_that_is_set_to_stay(self):
+        self.launcher_d()
+        launcher = self.mod.Launcher()
+        launcher.back_closes = False
+        launcher.open({})
+        self.assertIsNotNone(launcher.entries)
+        self.assertTrue(launcher.key(158, 1, {}))                              # the launcher takes the key ...
+        self.assertTrue(launcher.key(158, 0, {}))
+        self.assertIsNotNone(launcher.entries)                                 # ... and stays
+        self.assertTrue(launcher.key(172, 1, {}))                              # Home still closes it
+        self.assertIsNone(launcher.entries)
+
+    def test_back_still_closes_a_starting_page_with_launcher_back_stay(self):
+        launcher = self.waiting_launcher()
+        launcher.back_closes = False
+        launcher.key(352, 1, {})
+        self.assertTrue(launcher.key(158, 1, {}))
+        self.assertEqual((launcher.entries, launcher.starting), (None, None))
+
     def test_back_closes_a_starting_page_and_an_entry_without_wait_closes_at_once(self):
         launcher = self.waiting_launcher()
         launcher.key(352, 1, {})
@@ -724,6 +878,77 @@ class KeysTest(unittest.TestCase):
         self.run_once()
         self.assertTrue(self.osds.lines[0].startswith("launcher 1;Kodi;"), self.osds.lines)
 
+    def test_a_keyboard_moves_and_starts_with_the_launcher_open(self):
+        self.keyboard()
+        self.launcher_d()
+        self.grabs()
+        self.keys("home")
+        self.press("nav_down", dev=2)
+        self.press("enter", dev=2)
+        self.run_once()
+        self.assertEqual([l.split(";")[0] for l in self.osds.lines[:3]], ["launcher 0", "launcher 1", "launcher 1"])
+        self.assertIn("start --no-block h713-kodi.service", self.systemctl_calls())
+
+    def test_a_phones_remote_mode_ok_back_and_home_work_like_a_keyboards(self):
+        """15.11.2026: the phone's consumer-control node sends KEY_SELECT for OK, KEY_BACK, KEY_HOMEPAGE: OK did nothing"""
+        self.keyboard()
+        self.launcher_d()
+        self.grabs()
+        self.keys("home")
+        self.press("nav_down", dev=2)
+        self.press("select", dev=2)
+        self.run_once()
+        self.assertIn("start --no-block h713-kodi.service", self.systemctl_calls())
+        for key in ("back", "home"):
+            self.osds.lines.clear()
+            self.keys("home")
+            self.press(key, dev=2)
+            self.run_once()
+            self.assertEqual([l.split(";")[0] for l in self.osds.lines], ["launcher 0", "launcher close"], key)
+
+    def test_a_keyboard_goes_back_with_escape_backspace_and_home(self):
+        self.keyboard()
+        self.launcher_d()
+        self.grabs()
+        for key in ("esc", "backspace", "kbd_home"):
+            self.osds.lines.clear()
+            self.keys("home")
+            self.press(key, dev=2)
+            self.run_once()
+            self.assertEqual([l.split(";")[0] for l in self.osds.lines], ["launcher 0", "launcher close"], key)
+        self.assertEqual([c for c in self.systemctl_calls() if c.startswith("start")], [])
+
+    def test_a_keyboard_is_kodis_alone_with_the_launcher_closed(self):
+        self.keyboard()
+        self.launcher_d()
+        calls = self.grabs()
+        for key in ("nav_down", "enter", "esc", "up", "f4"):
+            self.press(key, dev=2)
+        self.press("search", dev=1)         # a key of no meaning on the remote ends the round
+        self.run_once()
+        self.assertEqual(self.osds.lines, [])
+        self.assertEqual([c for c in calls if c[1]], [])
+        self.assertEqual(self.tv.volume, 50)
+        self.assertFalse(os.path.exists(self.focus_log))
+
+    def test_a_keyboard_is_held_with_the_remote_and_let_go_with_it(self):
+        self.keyboard()
+        self.launcher_d()
+        calls = self.grabs()
+        self.keys("home", "back")
+        self.run_once()
+        self.assertIn(("event2", True), calls)
+        self.assertEqual([c for c in calls if c[0] == "event2"], [("event2", True), ("event2", False)])
+
+    def test_a_keyboard_that_cannot_be_held_leaves_the_launcher_open(self):
+        self.keyboard()
+        self.launcher_d()
+        self.mod.grab = lambda fd, on: "Device or resource busy" if on and os.readlink("/proc/self/fd/%d" % fd).endswith("event2") else None
+        self.press("search", dev=0)
+        self.keys("home")
+        self.run_once()
+        self.assertNotIn("launcher close", self.osds.lines)
+
     def test_back_and_home_close_without_acting(self):
         self.launcher_d()
         self.grabs()
@@ -731,6 +956,20 @@ class KeysTest(unittest.TestCase):
         self.run_once()
         self.assertEqual([l.split(";")[0] for l in self.osds.lines], ["launcher 0", "launcher close", "launcher 0", "launcher close"])
         self.assertEqual([c for c in self.systemctl_calls() if c.startswith("start")], [])
+
+    def test_a_launcher_left_on_the_wall_by_an_earlier_run_is_closed_at_the_start(self):
+        """15.11.2026: h713-keys restarted with the launcher open; the page stayed on the wall and its keys went to Kodi"""
+        self.mod.forget_stale_launcher()
+        self.assertEqual(self.osds.lines, ["launcher close"])
+
+    def test_the_service_start_closes_it_and_the_tests_round_does_not(self):
+        calls = []
+        self.mod.forget_stale_launcher = lambda: calls.append(1)
+        self.mod.run = lambda once: 0
+        self.mod.main(["run"])
+        self.assertEqual(calls, [1])
+        self.mod.main(["run", "--once"])                             # the tests' own round: no extra line on the OSD socket
+        self.assertEqual(calls, [1])
 
     def test_the_launcher_leaves_volume_alone(self):
         """volume, mute and focus work with the launcher open; Left, Menu, the other keys are nobody's"""

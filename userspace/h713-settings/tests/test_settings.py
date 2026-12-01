@@ -397,17 +397,20 @@ class Box:
                                      env=self.env, text=True, bufsize=1)
         return self
 
-    def start_device(self, area=None, osd_answer="ok", refuse=None, idle=None, devices=2, font=True, osd_socket=None):
+    def start_device(self, area=None, osd_answer="ok", refuse=None, idle=None, devices=2, font=True, osd_socket=None, keyboards=0, find=False):
         """The program as the launcher starts it: no --test, the remote's devices as FIFOs, h713-osd's page channel (a fake
-        of it, or the real daemon's socket)."""
+        of it, or the real daemon's socket). keyboards: more FIFOs, after the remote's, that are another keyboard's. find: the devices are not
+        listed, the program looks in the sysfs (H713_SETTINGS_SYS, H713_SETTINGS_DEV) as on the box."""
         self.osd = FakeOsd(os.path.join(self.dir, "osd.sock"), osd_answer, refuse) if not osd_socket else None
         self.fifos = []
-        for i in range(devices):
+        for i in range(devices + keyboards):
             path = os.path.join(self.dir, "event%d" % i)
             os.mkfifo(path)
             self.fifos.append((path, os.open(path, os.O_RDWR)))      # a writer end of our own keeps the FIFO from hanging up
         self.env.update(H713_SETTINGS_OSD=osd_socket or self.osd.path, H713_SETTINGS_POWER=os.path.join(self.dir, "power.sock"),
-                        H713_SETTINGS_INPUT=",".join(p for p, _ in self.fifos))
+                        H713_SETTINGS_INPUT=",".join(("kbd:" if i >= devices else "") + p for i, (p, _) in enumerate(self.fifos)))
+        if find:
+            del self.env["H713_SETTINGS_INPUT"]
         self.power = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         self.power.bind(self.env["H713_SETTINGS_POWER"])
         self.power.settimeout(3)
@@ -500,6 +503,23 @@ class Base(unittest.TestCase):
 
 
 class Picture(Base):
+    def test_left_goes_back_to_the_areas_where_it_has_no_other_use(self):
+        # Right takes the focus into the rows; Left undoes it on a row it does nothing on (an info row, an action, a choice), but it still
+        # changes a switch or a slider
+        b = self.box().start("Wi-Fi")
+        b.keys("right")                                            # into the rows (all of Wi-Fi's are information)
+        self.assertIn("focus rows", b.dump())
+        b.keys("left")
+        self.assertIn("focus areas", b.dump())
+        b.finish()
+        b = self.box().start("Sound")
+        b.keys("right")
+        self.assertIn("focus rows", b.dump())
+        b.keys("left")                                             # the first Sound row is the volume slider: Left lowers it, the focus stays
+        d = b.dump()
+        self.assertIn("focus rows", d)
+        b.finish()
+
     def test_rows_come_from_the_tools(self):
         b = self.box().start("Picture")
         d = b.dump()
@@ -1619,6 +1639,31 @@ class Life(Base):
         b.keys("power")
         self.assertEqual(b.proc.wait(timeout=5), 11)                   # Power: h713-power is told
 
+    def test_page_exit_launcher_makes_home_end_in_the_launcher(self):
+        """keys.conf page_exit = launcher: Home is the launcher's key and ends the page with 0, as Back at the top does"""
+        b = self.box()
+        b.write("keys.conf", "page_exit = launcher\n")
+        b.start()
+        b.keys("home")
+        self.assertEqual(b.proc.wait(timeout=5), 0)
+        b = self.box()
+        b.write("keys.conf", "page_exit = launcher\n")
+        b.start("Picture")
+        b.keys("ok", "home")                                           # also from inside a row
+        self.assertEqual(b.proc.wait(timeout=5), 0)
+        b = self.box()
+        b.write("keys.conf", "page_exit = launcher\n")
+        b.start()
+        b.keys("power")
+        self.assertEqual(b.proc.wait(timeout=5), 11)                   # Power is still h713-power's
+
+    def test_page_exit_mode_or_nothing_keeps_home_and_idle_as_they_were(self):
+        b = self.box()
+        b.write("keys.conf", "page_exit = mode\n")
+        b.start()
+        b.keys("home")
+        self.assertEqual(b.proc.wait(timeout=5), 10)
+
     def test_back_inside_the_page_is_one_level_not_the_end(self):
         b = self.box().start("Sound")
         b.keys("ok", "back")                                           # rows -> areas
@@ -1665,6 +1710,7 @@ BTN_LEFT = 272                                        # the remote's OK in its m
 ENTER, COMPOSE, MENU = 28, 127, 139                    # the remote's OK and Menu since 70-h713-remote.rules; KEY_MENU without it
 GROUND, PAGEPILL = 0xff0b0e0d, 0xff1c2321             # the page's opaque ground and its lit pill, ARGB
 VOLUP, VOLDOWN, MUTE, F4, F5 = 115, 114, 113, 62, 63
+ESC, KBD_HOME = 1, 102                                # a keyboard's Esc and Home
 
 
 @unittest.skipUnless(any(f and os.path.exists(f) for f in FONTS), "no font (set H713_TEST_FONT)")
@@ -1678,6 +1724,42 @@ class Device(Base):
         b.press(BACK)
         self.assertEqual(b.proc.wait(timeout=5), 0)
         self.assertTrue(wait_for(lambda: b.osd.closed))                                 # the connection ends: the page is gone
+
+    def test_the_launcher_key_closes_the_page_into_the_launcher(self):
+        """launcher_keys of keys.conf: a source key (KEY_RECORD) opens the launcher with the page closed, and with it open
+        h713-keys cannot see it (the page holds the remote), so the page ends like Back at the top: exit 0, h713-keys opens the launcher"""
+        RECORD = 167
+        b = self.box()
+        b.write("keys.conf", "launcher_keys = KEY_RECORD\n")
+        b.start_device("Sound")
+        wait_for(lambda: len(b.osd.log) > 1)
+        b.press(RECORD)
+        self.assertEqual(b.proc.wait(timeout=5), 0)
+        self.assertTrue(wait_for(lambda: b.osd.closed))
+        self.assertIn("page handover", b.osd.log)
+        b = self.box()
+        b.write("keys.conf", "launcher_keys = KEY_RECORD\n")
+        b.start_device("Sound")
+        wait_for(lambda: len(b.osd.log) > 1)
+        b.press(OK, RECORD)                                            # also from inside a row
+        self.assertEqual(b.proc.wait(timeout=5), 0)
+        b = self.box()
+        b.start_device("Sound")                                        # not in launcher_keys (no keys.conf line): no key of the page
+        wait_for(lambda: len(b.osd.log) > 1)
+        b.press(RECORD)
+        self.assertIsNone(b.proc.poll())
+        b.press(BACK)
+        self.assertEqual(b.proc.wait(timeout=5), 0)
+
+    def test_every_launcher_key_name_h713_keys_accepts_closes_the_page(self):
+        """the page and h713-keys read one list of names: a name only one of them knew would open the launcher but not close the page"""
+        for name, code in (("KEY_F6", 64), ("KEY_SEARCH", 217), ("KEY_VOICECOMMAND", 582)):
+            b = self.box()
+            b.write("keys.conf", "launcher_keys = %s\n" % name)
+            b.start_device("Sound")
+            wait_for(lambda: len(b.osd.log) > 1)
+            b.press(code)
+            self.assertEqual(b.proc.wait(timeout=5), 0, name)
 
     def test_back_hands_the_wall_over_home_does_not(self):
         """Back at the top brings the launcher back: the page says "page handover" before its connection ends, so that h713-osd keeps
@@ -1745,6 +1827,113 @@ class Device(Base):
         b.press(RIGHT, device=0)
         self.assertTrue(wait_for(lambda: b.tv.volume == 95, 5))
         b.press(HOME)
+        self.assertEqual(b.proc.wait(timeout=5), 10)
+
+    def test_another_keyboard_moves_the_page_but_has_no_volume_or_focus(self):
+        b = self.box().start_device("Sound", keyboards=1)
+        wait_for(lambda: len(b.osd.log) > 1)
+        b.press(ENTER, RIGHT, device=2)                          # into the rows; Volume up one step
+        self.assertTrue(wait_for(lambda: b.tv.volume == 95, 5))
+        b.press(VOLUP, VOLDOWN, MUTE, F4, F5, device=2)          # the keyboard's media keys are Kodi's, not the page's
+        b.press(DOWN, ENTER, device=2)                           # Mute on
+        self.assertTrue(wait_for(lambda: b.tv.mute, 5))
+        self.assertEqual(b.tv.volume, 95)
+        b.press(LEFT, device=2)
+        b.press(ESC, device=2)                                   # Back out of the rows, and Back again out of the page
+        b.press(ESC, device=2)
+        self.assertEqual(b.proc.wait(timeout=5), 0)
+
+    def test_the_keyboards_are_found_by_their_keys(self):
+        """no H713_SETTINGS_INPUT: the sysfs is read; a FIFO cannot be held, so the keyboard that was found says so, once, and is left out"""
+        def keys(*codes):
+            bits = sum(1 << k for k in codes)
+            return " ".join("%x" % (bits >> (64 * i) & (2**64 - 1)) for i in reversed(range((bits.bit_length() + 63) // 64)))
+        b = self.box()
+        os.makedirs(os.path.join(b.dir, "dev"))
+        for n, name, caps, uniq in ((0, "USB keyboard", keys(*range(1, 120)), "aa:bb:cc:dd:ee:01"), (1, "optical mouse", keys(272, 273), ""),
+                                    (2, "Pro Controller", keys(*range(304, 318)), "aa:bb:cc:dd:ee:02"),
+                                    (3, "keyboard's consumer control", keys(113, 114, 115), "aa:bb:cc:dd:ee:01"),
+                                    (4, "gpio-keys", keys(116), "")):
+            d = os.path.join(b.dir, "sys/class/input/event%d/device" % n)
+            os.makedirs(os.path.join(d, "id"))
+            os.makedirs(os.path.join(d, "capabilities"))
+            for f, v in (("name", name), ("id/vendor", "046d"), ("id/product", "c31c"), ("capabilities/key", caps), ("uniq", uniq)):
+                with open(os.path.join(d, f), "w") as fh:
+                    fh.write(v + "\n")
+            os.mkfifo(os.path.join(b.dir, "dev/event%d" % n))
+        b.env["H713_SETTINGS_DEV"] = os.path.join(b.dir, "dev")
+        b.start_device("Sound", devices=0, find=True)
+        time.sleep(1)                                            # (with no device left it may end by itself)
+        if b.proc.poll() is None:
+            b.proc.terminate()
+        err = b.proc.communicate(timeout=5)[1]
+        self.assertEqual(err.count("the keyboard cannot be held"), 2, err)       # the keyboard and its consumer control; not the mouse, the pad or the power button
+
+    def fake_keyboard(self, b, n):
+        """a keyboard in the fake sysfs and a FIFO for its events; the writer end is ours"""
+        d = os.path.join(b.dir, "sys/class/input/event%d/device" % n)
+        os.makedirs(os.path.join(d, "id"))
+        os.makedirs(os.path.join(d, "capabilities"))
+        bits = sum(1 << k for k in range(1, 120))
+        for f, v in (("name", "keyboard %d" % n), ("id/vendor", "046d"), ("id/product", "c31c"),
+                     ("capabilities/key", " ".join("%x" % (bits >> (64 * i) & (2**64 - 1)) for i in reversed(range(2))))):
+            with open(os.path.join(d, f), "w") as fh:
+                fh.write(v + "\n")
+        os.makedirs(os.path.join(b.dir, "dev"), exist_ok=True)
+        path = os.path.join(b.dir, "dev/event%d" % n)
+        os.mkfifo(path)
+        return os.open(path, os.O_RDWR)
+
+    def key_to(self, fd, *codes):
+        for code in codes:
+            now = time.time()
+            os.write(fd, struct.pack("llHHi", int(now), int(now % 1 * 1e6), 1, code, 1))
+
+    def test_a_keyboard_that_connects_or_pairs_again_while_the_page_is_open_is_taken(self):
+        """15.11.2026: Settings looked for the devices once; the phone paired again, its new node was never held, and Kodi got the keys"""
+        b = self.box()
+        b.env.update(H713_SETTINGS_DEV=os.path.join(b.dir, "dev"), H713_SETTINGS_NOGRAB="1", H713_SETTINGS_SCAN_MS="200")
+        first = self.fake_keyboard(b, 0)
+        b.start_device("Sound", devices=0, find=True)
+        self.assertTrue(wait_for(lambda: len(b.osd.log) > 1, 5))
+        self.key_to(first, ENTER, RIGHT)                         # into the rows; Volume up one step
+        self.assertTrue(wait_for(lambda: b.tv.volume == 95, 5))
+        second = self.fake_keyboard(b, 1)                        # it connects while the page is open
+        time.sleep(0.8)
+        self.key_to(second, DOWN, ENTER)                         # Mute on
+        self.assertTrue(wait_for(lambda: b.tv.mute, 5))
+        os.close(first)                                          # the first one goes away: its descriptor hangs up for ever
+        time.sleep(0.8)
+
+        def cpu():
+            with open("/proc/%d/stat" % b.proc.pid) as f:
+                v = f.read().rsplit(")", 1)[1].split()
+            return int(v[11]) + int(v[12])
+        before = cpu()
+        time.sleep(1.5)
+        self.assertLess(cpu() - before, 30, "the page spins on a device that has gone")
+        self.key_to(second, ESC, ESC)
+        self.assertEqual(b.proc.wait(timeout=5), 0)
+
+    def test_a_phones_remote_mode_keys_are_ok_back_and_home(self):
+        """the phone's media node sends KEY_SELECT for OK, KEY_BACK and KEY_HOMEPAGE"""
+        b = self.box().start_device("Sound", keyboards=1)
+        wait_for(lambda: len(b.osd.log) > 1)
+        b.press(SELECT, RIGHT, device=2)                         # OK into the rows; Volume up one step
+        self.assertTrue(wait_for(lambda: b.tv.volume == 95, 5))
+        b.press(DOWN, OK, device=2)                              # KEY_OK too: Mute on
+        self.assertTrue(wait_for(lambda: b.tv.mute, 5))
+        b.press(BACK, BACK, device=2)                            # out of the rows, out of the page
+        self.assertEqual(b.proc.wait(timeout=5), 0)
+        b = self.box().start_device("Sound", keyboards=1)
+        wait_for(lambda: len(b.osd.log) > 1)
+        b.press(HOME, device=2)                                  # the home-page key
+        self.assertEqual(b.proc.wait(timeout=5), 10)
+
+    def test_a_keyboards_home_leaves_the_page_like_the_remotes(self):
+        b = self.box().start_device("Sound", keyboards=1)
+        wait_for(lambda: len(b.osd.log) > 1)
+        b.press(KBD_HOME, device=2)
         self.assertEqual(b.proc.wait(timeout=5), 10)
 
     def test_held_arrows_repeat_but_other_keys_do_not(self):
@@ -1860,6 +2049,13 @@ class Device(Base):
         self.assertEqual(b.proc.wait(timeout=8), 12)
         self.assertGreaterEqual(time.time() - t0, 1.5)
         self.assertIn("no key for 2 s", b.proc.stderr.read())
+
+    def test_page_exit_launcher_makes_an_idle_page_end_in_the_launcher(self):
+        b = self.box()
+        b.write("keys.conf", "page_exit = launcher\n")
+        b.start_device("Sound", idle=2)
+        self.assertEqual(b.proc.wait(timeout=8), 0)
+        self.assertIn("back to the launcher", b.proc.stderr.read())
 
     def test_every_drawing_can_be_kept_as_evidence(self):
         b = self.box()

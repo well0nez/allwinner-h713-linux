@@ -1,0 +1,399 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0
+"""h713-pad -- a gamepad as a keyboard, so that the launcher, the settings page and Kodi can be steered with it.
+
+A Bluetooth gamepad shows up as an input device with buttons and sticks, which none of them reads. This daemon finds a gamepad (an
+input device with the pad buttons BTN_SOUTH and BTN_EAST that is not a motion-sensor node), takes it exclusively (EVIOCGRAB), and
+emits keys on a virtual keyboard named "h713-pad" (uinput). h713-keys and h713-settings read that keyboard like the stock remote's
+IR receiver; Kodi sees an ordinary keyboard.
+
+  d-pad, left stick   the arrow keys (a held direction repeats as keys.conf says, repeat_delay and repeat_rate)
+  A                   KEY_ENTER      (the OK of the remote; Nintendo layout: A is the right button)
+  B                   KEY_BACK
+  Home                KEY_HOMEPAGE
+  Minus               the launcher key of keys.conf launcher_keys when that is not KEY_HOMEPAGE (Home is the launcher's then); else nothing
+  Plus                KEY_MENU
+
+/etc/h713/pad.conf changes a button: "a = KEY_ENTER". Buttons: a b x y l r zl zr minus plus home capture lstick rstick; directions:
+up down left right (they are the d-pad and the left stick together). How a held arrow or volume key repeats is /etc/h713/keys.conf's
+repeat_delay (ms) and repeat_rate (a second, 0 = none), the one setting for the remote and a keyboard too (docs/tools/h713-repeat.md).
+A pad that goes away releases what it held.
+"""
+
+import errno
+import fcntl
+import glob
+import os
+import select
+import signal
+import struct
+import sys
+import time
+
+SYS = os.environ.get("H713_PAD_SYS", "/sys")
+DEV = os.environ.get("H713_PAD_DEV", "/dev/input")
+UINPUT = os.environ.get("H713_PAD_UINPUT", "/dev/uinput")
+CONF = os.environ.get("H713_PAD_CONF", "/etc/h713/pad.conf")
+KEYS_CONF = os.environ.get("H713_PAD_KEYS_CONF", "/etc/h713/keys.conf")
+NAME = "h713-pad"
+SCAN_S = 2.0                                # how often the list of pads is looked at again (the tests make it 0)
+
+EV_SYN, EV_KEY, EV_ABS = 0, 1, 3
+SYN_REPORT = 0
+EVIOCGRAB = 0x40044590
+EVIOCGABS = 0x80184540                      # + the axis
+UI_SET_EVBIT, UI_SET_KEYBIT = 0x40045564, 0x40045565
+UI_DEV_SETUP, UI_DEV_CREATE, UI_DEV_DESTROY = 0x405C5503, 0x5501, 0x5502
+BUS_VIRTUAL = 6
+EVENT = struct.Struct("<qqHHi")             # struct input_event on a 64-bit machine
+
+# the kernel's key names this tool can emit (hid-nintendo's layout: the buttons are named by position, A is the right one)
+KEYS = {"KEY_ESC": 1, "KEY_ENTER": 28, "KEY_UP": 103, "KEY_LEFT": 105, "KEY_RIGHT": 106, "KEY_DOWN": 108, "KEY_MUTE": 113,
+        "KEY_VOLUMEDOWN": 114, "KEY_VOLUMEUP": 115, "KEY_COMPOSE": 127, "KEY_MENU": 139, "KEY_BACK": 158, "KEY_PLAYPAUSE": 164,
+        "KEY_RECORD": 167, "KEY_HOMEPAGE": 172, "KEY_F4": 62, "KEY_F5": 63}
+BUTTONS = {304: "b", 305: "a", 307: "x", 308: "y", 309: "capture", 310: "l", 311: "r", 312: "zl", 313: "zr", 314: "minus",
+           315: "plus", 316: "home", 317: "lstick", 318: "rstick", 544: "up", 545: "down", 546: "left", 547: "right"}
+DEFAULTS = {"up": "KEY_UP", "down": "KEY_DOWN", "left": "KEY_LEFT", "right": "KEY_RIGHT", "a": "KEY_ENTER", "b": "KEY_BACK",
+            "home": "KEY_HOMEPAGE", "plus": "KEY_MENU"}
+ABS_X, ABS_Y, ABS_HAT0X, ABS_HAT0Y = 0, 1, 16, 17
+REPEATING = ("KEY_UP", "KEY_DOWN", "KEY_LEFT", "KEY_RIGHT", "KEY_VOLUMEUP", "KEY_VOLUMEDOWN")      # the keys that repeat while held
+REPEAT_DEFAULTS = {"repeat_delay": 600, "repeat_rate": 25}       # cage's own, what Kodi got before keys.conf had a say
+REPEAT_LIMITS = {"repeat_delay": (100, 2000), "repeat_rate": (0, 100)}
+STICK_ON, STICK_OFF = 0.5, 0.3              # of the half range: a direction is pressed above the first and released below the second
+BTN_SOUTH, BTN_EAST = 304, 305
+
+
+def warn(text):
+    print("h713-pad: " + text, file=sys.stderr, flush=True)
+
+
+def launcher_key(path):
+    """The first key of keys.conf launcher_keys other than KEY_HOMEPAGE that this tool can emit, else None: where the launcher is on
+    another key than Home (a remote's source key), Home is Kodi's and the pad's Minus is the way into the launcher."""
+    try:
+        with open(path) as f:
+            for line in f.read().splitlines():
+                key, _, value = (w.strip() for w in line.split("#", 1)[0].partition("="))
+                if key == "launcher_keys":
+                    return next((k for k in value.split() if k in KEYS and k != "KEY_HOMEPAGE"), None)
+    except OSError:
+        pass
+    return None
+
+
+def load_conf(path, launcher=None):
+    """name -> key name, the defaults over which the file's lines stand. A line it does not understand is a warning.
+    launcher: the key Minus gives by default (launcher_key)."""
+    keymap = dict(DEFAULTS)
+    if launcher:
+        keymap["minus"] = launcher
+    try:
+        with open(path) as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return keymap
+    names = set(BUTTONS.values())
+    for n, line in enumerate(lines, 1):
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        key, _, value = (w.strip() for w in line.partition("="))
+        if key in names and value in KEYS:
+            keymap[key] = value
+        elif key in names and value in ("", "none"):
+            keymap.pop(key, None)
+        else:
+            warn("%s:%d: \"%s\" is not a button = KEY_NAME line -- ignored" % (path, n, line))
+    return keymap
+
+
+def load_repeat(path):
+    """The repeat_delay and repeat_rate lines of keys.conf, the file all key settings are in; the others of its lines are not ours."""
+    repeat = dict(REPEAT_DEFAULTS)
+    try:
+        with open(path) as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return repeat
+    for line in lines:
+        key, _, value = (w.strip() for w in line.split("#", 1)[0].partition("="))
+        if key in REPEAT_LIMITS and value.isdigit() and REPEAT_LIMITS[key][0] <= int(value) <= REPEAT_LIMITS[key][1]:
+            repeat[key] = int(value)
+    return repeat
+
+
+class Pad:
+    """The translation of one gamepad's events into key events; no I/O, so it can be tested."""
+
+    def __init__(self, keymap, absinfo=None):
+        self.keymap = keymap
+        self.absinfo = absinfo or {}        # axis -> (min, max)
+        self.sources = {}                   # direction -> the sources that hold it (button, hat, stick)
+        self.down = set()                   # the key names held on the virtual keyboard
+
+    def _set(self, name, source, on, out):
+        held = self.sources.setdefault(name, set())
+        before = bool(held)
+        (held.add if on else held.discard)(source)
+        if bool(held) != before:
+            self._emit(name, bool(held), out)
+
+    def _emit(self, name, on, out):
+        key = self.keymap.get(name)
+        if key is None:
+            return
+        if on:
+            self.down.add(key)
+        else:
+            self.down.discard(key)
+        out.append((KEYS[key], 1 if on else 0))
+
+    def event(self, etype, code, value):
+        """[(key code, 1|0)] for one kernel event of the pad."""
+        out = []
+        if etype == EV_KEY and code in BUTTONS and value in (0, 1):
+            name = BUTTONS[code]
+            if name in ("up", "down", "left", "right"):
+                self._set(name, ("btn", code), value == 1, out)
+            else:
+                self._emit(name, value == 1, out)
+        elif etype == EV_ABS and code in (ABS_HAT0X, ABS_HAT0Y):
+            lo, hi = ("left", "right") if code == ABS_HAT0X else ("up", "down")
+            self._set(lo, ("hat", code), value < 0, out)
+            self._set(hi, ("hat", code), value > 0, out)
+        elif etype == EV_ABS and code in (ABS_X, ABS_Y):
+            lo, hi = ("left", "right") if code == ABS_X else ("up", "down")
+            mn, mx = self.absinfo.get(code, (-32767, 32767))
+            mid, half = (mn + mx) / 2.0, (mx - mn) / 2.0 or 1.0
+            x = (value - mid) / half
+            for name, sign in ((lo, -1), (hi, 1)):
+                held = ("stick", code) in self.sources.get(name, set())
+                if sign * x > (STICK_OFF if held else STICK_ON):
+                    self._set(name, ("stick", code), True, out)
+                else:
+                    self._set(name, ("stick", code), False, out)
+        return out
+
+    def release_all(self):
+        """The key-ups for everything held, when the pad goes away."""
+        out = [(KEYS[k], 0) for k in sorted(self.down)]
+        self.down.clear()
+        self.sources.clear()
+        return out
+
+
+class Repeater:
+    """A held arrow key as repeated presses, at a rate of our own: the compositor and Kodi repeat a held key at theirs, and Kodi then
+    speeds a held list up, which is too fast for a menu. Each repeat is a release and a press, so nobody repeats it again."""
+
+    def __init__(self, delay_ms, rate):
+        self.delay = delay_ms / 1000.0
+        self.period = 1.0 / rate if rate > 0 else 0
+        self.held = {}                          # key code -> when the next repeat is due
+
+    def keys(self, events, now):
+        """Note the presses and releases that pass; the events themselves are sent on as they are."""
+        if not self.period:
+            return
+        names = {KEYS[k]: k for k in REPEATING}
+        for code, value in events:
+            if code in names:
+                if value == 1:
+                    self.held[code] = now + self.delay
+                else:
+                    self.held.pop(code, None)
+
+    def due(self, now):
+        """The events of the repeats due by `now`: a held key is released and pressed again, once per period."""
+        out = []
+        for code in sorted(self.held):
+            if self.held[code] <= now:
+                out += [(code, 0), (code, 1)]
+                self.held[code] = now + self.period        # one repeat per look: a stall of the daemon is not made up for in a burst
+        return out
+
+    def wait(self, now):
+        """Seconds until the next repeat, or None."""
+        return max(0.0, min(self.held.values()) - now) if self.held else None
+
+
+def has_key(bitmap, code):
+    """Is `code` set in a sysfs capabilities/key string (64-bit words, the highest first, separated by spaces)?"""
+    words = bitmap.split()
+    index = code // 64
+    if index >= len(words):
+        return False
+    return bool((int(words[-1 - index], 16) >> (code % 64)) & 1)
+
+
+def read(path):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def find_pads():
+    """event node name -> device name of every gamepad now present."""
+    found = {}
+    for d in sorted(glob.glob(os.path.join(SYS, "class/input/event*"))):
+        dev = os.path.join(d, "device")
+        name = read(os.path.join(dev, "name"))
+        if not name or name == NAME or name.endswith("(IMU)"):
+            continue
+        keys = read(os.path.join(dev, "capabilities/key"))
+        if has_key(keys, BTN_SOUTH) and has_key(keys, BTN_EAST):
+            found[os.path.basename(d)] = name
+    return found
+
+
+ioctl = fcntl.ioctl                          # the tests replace it
+
+
+def uinput_create(keynames):
+    """The virtual keyboard: an open file descriptor for the events."""
+    fd = os.open(UINPUT, os.O_WRONLY | os.O_NONBLOCK)
+    ioctl(fd, UI_SET_EVBIT, EV_KEY)
+    ioctl(fd, UI_SET_EVBIT, EV_SYN)
+    for k in sorted(keynames):
+        ioctl(fd, UI_SET_KEYBIT, KEYS[k])
+    ioctl(fd, UI_DEV_SETUP, struct.pack("<HHHH80sI", BUS_VIRTUAL, 0x1209, 0x1337, 1, NAME.encode(), 0))
+    ioctl(fd, UI_DEV_CREATE)
+    return fd
+
+
+def send(fd, events):
+    if not events:
+        return
+    now = time.time()
+    sec, usec = int(now), int((now % 1) * 1e6)
+    data = b"".join(EVENT.pack(sec, usec, EV_KEY, code, value) for code, value in events) + EVENT.pack(sec, usec, EV_SYN, SYN_REPORT, 0)
+    try:
+        os.write(fd, data)
+    except OSError as e:
+        warn("writing to the virtual keyboard: %s" % e.strerror)
+
+
+def open_pad(node, keymap):
+    """(file descriptor, Pad) for an event node, grabbed; None when it cannot be used."""
+    try:
+        fd = os.open(os.path.join(DEV, node), os.O_RDONLY | os.O_NONBLOCK)
+    except OSError as e:
+        warn("%s: %s" % (node, e.strerror))
+        return None
+    try:
+        ioctl(fd, EVIOCGRAB, 1)
+    except OSError as e:
+        warn("%s: cannot be taken exclusively (%s)" % (node, e.strerror))
+        os.close(fd)
+        return None
+    absinfo = {}
+    for axis in (ABS_X, ABS_Y):
+        try:
+            raw = ioctl(fd, EVIOCGABS + axis, b"\0" * 24)
+            _, mn, mx, _, _, _ = struct.unpack("<6i", raw)
+            if mx > mn:
+                absinfo[axis] = (mn, mx)
+        except OSError:
+            pass
+    return fd, Pad(keymap, absinfo)
+
+
+class Done(Exception):
+    pass
+
+
+def serve(keymap, repeat=None, rounds=None):
+    """Run until a signal, or for `rounds` passes of the loop (the tests)."""
+    repeat = repeat or REPEAT_DEFAULTS
+    out = uinput_create({k for k in keymap.values()})
+    rep = Repeater(repeat["repeat_delay"], repeat["repeat_rate"])
+    pads = {}                                # node -> (fd, Pad)
+    refused = set()                          # nodes that could not be opened or grabbed: not tried again until they go away
+    last_scan = 0.0
+
+    def stop(*_):
+        raise Done
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    try:
+        while True:
+            if time.monotonic() - last_scan >= SCAN_S:
+                last_scan = time.monotonic()
+                here = find_pads()
+                for node in [n for n in pads if n not in here]:
+                    fd, pad = pads.pop(node)
+                    events = pad.release_all()
+                    rep.keys(events, time.monotonic())       # a held arrow must stop repeating with its pad
+                    send(out, events)
+                    os.close(fd)
+                refused &= set(here)                         # a pad that was unplugged and comes back is tried again
+                for node, name in here.items():
+                    if node not in pads and node not in refused:
+                        opened = open_pad(node, keymap)
+                        if opened:
+                            pads[node] = opened
+                            warn("%s (%s) steers the keyboard %s" % (node, name, NAME))
+                        else:
+                            refused.add(node)                # said once, not at every scan
+            by_fd = {fd: node for node, (fd, _) in pads.items()}
+            wait = rep.wait(time.monotonic())
+            ready, _, _ = select.select(list(by_fd), [], [], 0.5 if rounds else min(2.0, wait) if wait is not None else 2.0)
+            for fd in ready:
+                node = by_fd[fd]
+                pad = pads[node][1]
+                try:
+                    data = os.read(fd, EVENT.size * 64)
+                except OSError as e:
+                    if e.errno == errno.EAGAIN:
+                        continue
+                    data = b""               # ENODEV: the pad went away
+                if not data:
+                    events = pad.release_all()
+                    rep.keys(events, time.monotonic())
+                    send(out, events)
+                    os.close(fd)
+                    del pads[node]
+                    continue
+                for _s, _u, etype, code, value in EVENT.iter_unpack(data[:len(data) - len(data) % EVENT.size]):
+                    events = pad.event(etype, code, value)
+                    rep.keys(events, time.monotonic())
+                    send(out, events)
+            send(out, rep.due(time.monotonic()))
+            if rounds is not None:
+                rounds -= 1
+                if rounds <= 0:
+                    return
+    except Done:
+        pass
+    finally:
+        for fd, pad in pads.values():
+            send(out, pad.release_all())
+            os.close(fd)
+        try:
+            ioctl(out, UI_DEV_DESTROY)
+        except OSError:
+            pass
+        os.close(out)
+
+
+def main(argv):
+    if argv and argv[0] in ("-h", "--help", "help"):
+        print(__doc__)
+        return 0
+    if argv and argv[0] == "list":
+        for node, name in find_pads().items():
+            print("%s\t%s" % (node, name))
+        return 0
+    try:
+        serve(load_conf(CONF, launcher_key(KEYS_CONF)), load_repeat(KEYS_CONF))
+    except OSError as e:
+        warn("%s: %s" % (UINPUT, e.strerror))
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

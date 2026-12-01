@@ -192,6 +192,9 @@ static void keys_rows(int k)
 	else if (k == KE_BACK) {
 		v.f = F_AREAS;
 		dirty |= D_AREA(v.area) | D_ROW(v.row) | D_NOTE;
+	} else if (k == KE_LEFT && r->kind != R_SWITCH && r->kind != R_SLIDER && r->kind != R_STEPPER) {
+		v.f = F_AREAS;			/* Left has no other use on this row: it undoes Right, which took the focus into the rows */
+		dirty |= D_AREA(v.area) | D_ROW(v.row) | D_NOTE;
 	} else if ((k == KE_LEFT || k == KE_RIGHT) && (r->kind == R_SWITCH || r->kind == R_SLIDER || r->kind == R_STEPPER)) {
 		int d = r->kind == R_SWITCH ? (k == KE_RIGHT ? 1 : -1) : burst(k == KE_RIGHT ? 1 : -1);
 
@@ -258,8 +261,13 @@ static void keys_areas(int k)
 	}
 }
 
+/* keys.conf page_exit = launcher: Home and a page left alone end in the launcher (exit 0, as Back at the top), not on the mode below */
+static bool page_to_launcher;
+
 static void handle(int k)
 {
+	if (k == KE_HOME && page_to_launcher)
+		k = KE_LAUNCHER;
 	if (k == KE_HOME || k == KE_POWER) {
 		quit = 1;			/* Home: the page closes and so does everything above the mode; Power: and h713-power is told */
 		leave = k == KE_HOME ? EXIT_HOME : EXIT_POWER;
@@ -267,6 +275,10 @@ static void handle(int k)
 			input_close();		/* first: the remote is h713-power's again */
 			input_power();
 		}
+		return;
+	}
+	if (k == KE_LAUNCHER) {
+		quit = 1;			/* the key that opens the launcher closes the page into it: exit 0 like Back at the top */
 		return;
 	}
 	if (k >= KE_VOL_UP) {
@@ -319,6 +331,11 @@ int main(int argc, char **argv)
 	p_warp = env("H713_SETTINGS_WARP", "/run/h713-warp/ctl");
 	p_etc = env("H713_SETTINGS_ETC", "/etc/h713");
 	p_bin = env("H713_SETTINGS_BIN", "");
+	{
+		char v[32];
+
+		page_to_launcher = conf_get(etc("keys.conf"), "page_exit", v, sizeof(v)) && !strcmp(v, "launcher");
+	}
 	for (int i = 1; i < argc; i++) {
 		if (!strcmp(argv[i], "--test")) {
 #ifdef H713_TEST
@@ -465,8 +482,8 @@ int main(int argc, char **argv)
 
 			clock_gettime(CLOCK_MONOTONIC, &t);
 			if (idle > 0 && t.tv_sec - last.tv_sec >= idle) {
-				fprintf(stderr, "h713-settings: no key for %d s -- closing\n", idle);
-				leave = EXIT_IDLE;
+				fprintf(stderr, "h713-settings: no key for %d s -- %s\n", idle, page_to_launcher ? "back to the launcher" : "closing");
+				leave = page_to_launcher ? EXIT_BACK : EXIT_IDLE;
 				break;
 			}
 		}

@@ -34,16 +34,16 @@ a header line with the time and what runs (`20:47 - HDMI 1080p60`, `Kodi`), the 
 `select / OK open / BACK close`. h713-osd draws it (`launcher ...` on its socket, [h713-osd](h713-osd.md)); h713-keys is the
 controller. **Up/Down** move (no wrapping), **OK** does what the entry says and closes, **Back** and **Home** close, a
 **Power** press closes it and hands the press to [h713-power](h713-power.md) (a datagram `down`, `H713_KEYS_POWER`: h713-power starts the press, so a 3 s hold still powers off), volume,
-mute and focus work as always. It closes by itself after 90 s without a key, and at once when h713-osd no longer shows it (a restart
+mute and focus work as always. It closes by itself after 90 s without a key (`launcher_idle`), and at once when h713-osd no longer shows it (a restart
 under an open launcher): a move, and OK before it starts a row, must be answered `ok` by h713-osd, else the launcher is closed and the
-grab let go, and nothing is started blind.
+grab let go, and nothing is started blind. The other way round, when `h713-keys` itself restarts or crashes with the launcher open, it sends `launcher close` once as the service starts: otherwise the page would stay on the wall, with no instance holding the remote, and the keys would go to Kodi.
 
 ![The launcher of an image built with --standby: the Standby entry set apart at the foot](../images/launcher/launcher-with-standby.png)
 
 **Nothing happens twice.** While the launcher is open h713-keys holds the remote's two devices with `EVIOCGRAB`, so Kodi (which
 reads them through cage and libinput) gets no key at all; closed, it lets go and everything is as it was. The press of Home
 that opens it still reaches Kodi first, so the Kodi keymap maps `homepage` and `browser_home` to nothing
-(`rootfs/overlay-desktop/.../keymaps/h713-power.xml`; Kodi names the key `browser_home`). **The grab waits for the release of
+(`rootfs/overlay-desktop/.../keymaps/h713-home.xml`; Kodi names the key `browser_home`; a remote that gives the launcher to another key with `launcher_keys` does not install that file). **The grab waits for the release of
 Home** (measured at the HY310, 15.10.2026, gate H2): grabbed with Home still down, the release never reached cage, cage held Home
 down, and Kodi - which repeats a key it never saw released - got a `browser_home` 30 times a second for as long as the launcher was
 open (harmless, mapped to noop, but not "no key"). The page is on the wall at the press; the keys are the launcher's from the release
@@ -139,9 +139,11 @@ rule not have run); h713-power took `KEY_ENTER` for OK already. `udevadm trigger
 ## Why it reads only the remote
 
 A keyboard on the USB port has F4, F5 and volume keys too, and someone typing in the console should not
-move the focus motor. The daemon opens only the BLE remote (ids `1d5a:c081`) and the IR receiver (input
-name `sunxi-ir`), and finds a remote that connects later at its next look, every 5 s. It does not grab the
+move the focus motor. The daemon opens only the BLE remote (ids `1d5a:c081`), the IR receiver (input
+name `sunxi-ir`) and the virtual keyboard of [h713-pad](h713-pad.md) (input name `h713-pad`: a gamepad's buttons as keys), and finds a remote that connects later at its next look, every 5 s. It does not grab the
 devices except while the launcher is open: the power key on the same nodes stays with logind or `h713-power`.
+
+One exception, for a keyboard (any other device with Esc, Enter, A and Up in its key bitmap, USB or Bluetooth) and only while the launcher is open: it is held with the remote, so Kodi gets nothing from it, and its Up and Down move the selection, Enter, keypad Enter, OK or Select (a phone's remote mode sends Select) starts the entry, and Esc, Backspace, Home, Back or the home-page key close the launcher. It has no volume, focus or Power keys there, and it cannot open the launcher: with the launcher closed it is Kodi's alone. The other nodes of the same device (the same Bluetooth address: a phone's media keys and pointer) are held with it, since Kodi would act on their keys. A keyboard that cannot be held is logged and leaves the launcher open.
 
 A held key repeats the same way over both: the IR receiver repeats after 500 ms every 125 ms (rc-core), and the
 daemon gives the Bluetooth remote those values when it opens it (`EVIOCSREP`; the journal line "listening on ...,
@@ -207,7 +209,12 @@ crust was the default; with the vendor firmware as the default (`0327`) the re-a
 |---|---|---|
 | `volume_step` | 5 | 1..20 of h713-tv's 0..100 |
 | `focus_steps` | 20 | 1..100 msteps; one mstep is about 16 ms of travel (`h713-autofocus`), the sharp range several hundred wide (`doku/94`) - 3 was too little to see (Marco, 11.10.2026). A board with a short travel sets its own in the image (`boards/<id>/board.env` `FOCUS_STEPS`): the L018 13, its whole travel is about 110 msteps and 20 was much too coarse (its owner, 25.10.2026) |
+| `repeat_delay`, `repeat_rate` | 600, 25 | how a held key repeats in Kodi (remote, keyboard, gamepad): the delay in ms (100..2000) and the repeats a second (0..100, 0 = none). cage's own numbers are the default. Not used by `h713-keys` itself: [h713-repeat](h713-repeat.md) (loaded into cage) and `h713-pad` read them when they start, so a change counts when Kodi and `h713-pad` are restarted; `h713-keys` only checks the range |
 | `input_keys` | (none) | kernel key names, separated by spaces |
+| `launcher_keys` | `KEY_HOMEPAGE` | kernel key names, separated by spaces; the keys that open and close the launcher. A remote with a Home key and a source key can leave `KEY_HOMEPAGE` to Kodi (its `browser_home` is its Home screen) and give the launcher to the source key, e.g. `KEY_RECORD`. `h713-settings` takes `KEY_HOMEPAGE` as its own Home (it closes everything); any other launcher key it knows by name (`KEY_RECORD`, `KEY_MENU`, `KEY_F3`, `KEY_F6`, `KEY_SEARCH`, `KEY_VOICECOMMAND`, `KEY_MICMUTE`: the names h713-keys accepts that the page gives no other meaning) closes the settings page into the launcher, as Back at the top does (the page holds the remote, so h713-keys cannot see the key); a name it does not know is a line on its stderr and the key does nothing there |
+| `launcher_idle` | `90` | seconds an open launcher waits for a key before it closes (0 to 86400); `0` keeps it open until a key is pressed, as the start page already does |
+| `launcher_back` | `close` | what Back does when the launcher is open: `close` closes it (the mode below, the HDMI input if none, is on the wall); `stay` does nothing, and Home or the launcher key closes it. Back still ends a "Starting ..." wait. h713-osd reads this line when it draws the launcher and leaves "BACK close" out of the hint line for `stay` |
+| `page_exit` | `mode` | what Home does on a page of its own (the Settings page) and what a page left alone for its idle time does: `mode` leaves the wall to the mode below (the HDMI input if none); `launcher` opens the launcher again with the page's entry chosen, as Back at the top does. Power is not affected. Read by the page (`h713-settings`) when it starts |
 | `on_start` | `launcher` | what the projector shows when it has started: `launcher`; `hdmi`; the id of an entry with a `unit` (`kodi`, `browser`, `desktop`: that mode, straight away); `last` (what ran when the box went off: the HDMI input, or the mode in `last-mode`; the launcher if nothing is kept). An unknown value is a warning and the default. See "The launcher at the start of the box" |
 
 A line it does not understand is a warning in the journal; the other lines still count. On a board without a

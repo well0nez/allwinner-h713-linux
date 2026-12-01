@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """h713-keys - the stock remote's keys: volume, mute, focus, the HDMI input and the launcher, over Bluetooth and IR.
 
-Reads only the stock remote - the Bluetooth LE remote (1d5a:c081, kernel 0169) and the IR receiver
-(sunxi-ir with the keymap rc-h713-fd02, kernel 0254) - never a keyboard that happens to have F4 or F5.
-No EVIOCGRAB, except while the launcher is open (Home): then Kodi gets no key. h713-power reads KEY_POWER from the
+Reads only the stock remote - the Bluetooth LE remote (1d5a:c081, kernel 0169), the IR receiver
+(sunxi-ir with the keymap rc-h713-fd02, kernel 0254) and h713-pad's virtual keyboard (a gamepad's buttons as keys) - never a
+keyboard that happens to have F4 or F5. Another keyboard (USB, Bluetooth) is read only while the launcher is open: its arrows move
+it, Enter (or OK, Select) starts the entry, Esc, Backspace, Home (or Back, the home-page key) close it; with the launcher closed it is Kodi's alone. The other nodes of the same
+device (a phone's media keys and pointer) are held with it, so that Kodi gets nothing from them either.
+No EVIOCGRAB, except while the launcher is open (Home): then Kodi gets no key, from the remote or from a keyboard. h713-power reads KEY_POWER from the
 same devices and stays the one that powers off; a Power press with the launcher open is handed on to it.
 A held key repeats on the Bluetooth remote as on the IR receiver (500 ms, then every 125 ms): the input core's
 own 250/33 ms ran the volume from 100 to 15 in 1.6 s. OK arrives as KEY_ENTER (70-h713-remote.rules) and is read as KEY_OK;
@@ -27,7 +30,7 @@ program ends with 0 (Back at the top); a mode unit that ends by itself (Kodi's E
 opens the launcher with "HDMI input" chosen. Home from a page and a mode ended on purpose (h713-mode hdmi, a sleep, the shutdown)
 open nothing. The mode that runs is remembered in /var/lib/h713-keys/last-mode for on_start = last.
 
-Configuration /etc/h713/keys.conf (volume_step, focus_steps, input_keys, on_start), read again when it changes.
+Configuration /etc/h713/keys.conf (volume_step, focus_steps, input_keys, launcher_idle, on_start), read again when it changes.
 Commands: run [--once], status. docs/tools/h713-keys.md.
 """
 
@@ -53,6 +56,7 @@ EVENT = struct.Struct("qqHHi")              # struct input_event on a 64-bit ker
 EV_KEY = 1
 REMOTE_ID = ("1d5a", "c081")                 # the Bluetooth LE remote
 IR_NAME = "sunxi-ir"                         # the IR receiver's input device
+PAD_NAME = "h713-pad"                        # h713-pad's virtual keyboard: a gamepad's buttons as keys
 
 CODES = {"KEY_MUTE": 113, "KEY_VOLUMEDOWN": 114, "KEY_VOLUMEUP": 115, "KEY_F4": 62, "KEY_F5": 63,
          "KEY_RECORD": 167, "KEY_POWER": 116, "KEY_HOMEPAGE": 172, "KEY_MENU": 139, "KEY_BACK": 158,
@@ -66,6 +70,8 @@ LATER = {139, 127, 158, 103, 108, 105, 106, 352, 61, 64}    # recognised, no act
 # KEY_F6 is the IR code of the mouse and the microphone key (0x0266, PRJ_BRC_PAIR): over IR both only ask
 # for the Bluetooth pairing (kernel 0254). h713-remote-pair's watch pairs only while no remote is bonded.
 SELECT_IS_OK = {353: 352, 28: 352}          # OK: KEY_ENTER since 70-h713-remote.rules; Bluetooth's HID "Menu Pick" = KEY_SELECT without it (11.10.)
+KEYBOARD_KEYS = (1, 28, 30, 103)            # Esc, Enter, A, Up: what makes a device a keyboard
+KEYBOARD_KEY = {103: 103, 108: 108, 28: 352, 96: 352, 352: 352, 353: 352, 1: 158, 14: 158, 102: 158, 158: 158, 172: 158}   # a keyboard's keys on the open launcher: up, down, Enter, keypad Enter, OK and Select (a phone's remote mode) = OK; Esc, Backspace, Home, Back and the home-page key = Back
 BTN_LEFT = 272                              # the remote's mouse mode sends OK as the left button; the launcher has no pointer, so it is OK there (TODO 2.130)
 EVIOCSREP = 0x40084503                      # _IOW('E', 0x03, unsigned int[2])
 EVIOCGBIT_EV = 0x80044520                   # _IOC(READ, 'E', 0x20, 4): the event types the node reports
@@ -74,7 +80,8 @@ EVIOCGRAB = 0x40044590                      # _IOW('E', 0x90, int)
 SYSTEMCTL = shlex.split(os.environ.get("H713_KEYS_SYSTEMCTL", "systemctl"))
 POWER_SOCK = os.environ.get("H713_KEYS_POWER", "/run/h713-power.sock")
 TRACE = os.environ.get("H713_KEYS_TRACE") == "1"
-LAUNCHER_IDLE_S = 90                        # an open launcher closes after this long without a key
+LAUNCHER_IDLE_S = 90                        # an open launcher closes after this long without a key (keys.conf launcher_idle; 0 = never)
+LAUNCHER_IDLE_MAX = 86400                   # the largest launcher_idle keys.conf may set
 BOOT_FLAG = "run/h713-keys.booted"          # in /run: gone with every boot, stays through a standby and a restart of this service
 BOOT_WAIT_S = 180                           # how long after the start the launcher is tried: h713-osd and the picture come late
 BOOT_RETRY_S = 0.5                          # how often: h713-osd shows it as soon as h713-tv is up, ~4 s before the HDMI picture (17.10.2026)
@@ -92,8 +99,10 @@ SIGNAL_RECHECK_S = 1.0                      # how often an open launcher asks h7
 FALLBACK = object()                         # select: the entry that is `fallback` (HDMI input)
 SHOWN = {}                                  # command -> (time, answer) of check()
 REPEAT = (500, 125)                         # ms: rc-core's, what the IR receiver repeats with (read 11.10., G-EU)
+REPEAT_LIMITS = {"repeat_delay": (100, 2000), "repeat_rate": (0, 100)}   # (smallest, largest): read by h713-repeat and h713-pad, not here
 LIMITS = {"volume_step": 20, "focus_steps": 100}      # the largest value keys.conf may set
-DEFAULTS = {"volume_step": "5", "focus_steps": "20", "input_keys": "", "on_start": "launcher"}   # no input key until one is chosen
+DEFAULTS = {"volume_step": "5", "focus_steps": "20", "input_keys": "", "launcher_keys": "KEY_HOMEPAGE", "on_start": "launcher",
+            "launcher_idle": str(LAUNCHER_IDLE_S), "page_exit": "mode", "launcher_back": "close"}     # no input key until one is chosen; page_exit is read by the pages
 
 
 def path(*parts):
@@ -139,7 +148,17 @@ class Config:
             key, _, value = (x.strip() for x in line.partition("="))
             if key in LIMITS and value.isdigit() and 1 <= int(value) <= LIMITS[key]:
                 values[key] = value
+            elif key in REPEAT_LIMITS and value.isdigit() and REPEAT_LIMITS[key][0] <= int(value) <= REPEAT_LIMITS[key][1]:
+                values[key] = value
             elif key == "input_keys" and all(w in CODES for w in value.split()):
+                values[key] = value
+            elif key == "page_exit" and value in ("mode", "launcher"):
+                values[key] = value
+            elif key == "launcher_back" and value in ("close", "stay"):
+                values[key] = value
+            elif key == "launcher_idle" and value.isdigit() and int(value) <= LAUNCHER_IDLE_MAX:
+                values[key] = value
+            elif key == "launcher_keys" and value.split() and all(w in CODES for w in value.split()):
                 values[key] = value
             elif key == "on_start" and (value in ("launcher", "hdmi", "last") or value in [e["id"] for e in launcher_entries(True) if e.get("unit")]):
                 values[key] = value
@@ -152,6 +171,11 @@ class Config:
 
     def input_codes(self):
         return {CODES[w] for w in self.values["input_keys"].split()}
+
+    def launcher_codes(self):
+        """The keys that open (and close) the launcher: KEY_HOMEPAGE unless keys.conf names others. A remote with a Home key and a
+        source key can give Home to Kodi (its browser_home) and the launcher to the source key."""
+        return {CODES[w] for w in self.values["launcher_keys"].split()}
 
 
 def osd_launcher_closed():
@@ -335,15 +359,35 @@ def repeat_like_ir(fd):
         return e.strerror or str(e)
 
 
+def is_remote(dev):
+    """True for the sysfs device directory of the stock remote: the Bluetooth remote by its ids, the IR receiver and h713-pad's keyboard by name."""
+    return (read(os.path.join(dev, "id/vendor")), read(os.path.join(dev, "id/product"))) == REMOTE_ID or \
+        read(os.path.join(dev, "name")) in (IR_NAME, PAD_NAME)
+
+
 def remote_devices():
-    """The event nodes of the stock remote: the Bluetooth remote by its ids, the IR receiver by name."""
-    found = []
-    for d in sorted(glob.glob(path("sys/class/input/event*"))):
-        dev = os.path.join(d, "device")
-        ids = (read(os.path.join(dev, "id/vendor")), read(os.path.join(dev, "id/product")))
-        if ids == REMOTE_ID or read(os.path.join(dev, "name")) == IR_NAME:
-            found.append(path("dev/input", os.path.basename(d)))
-    return found
+    """The event nodes of the stock remote."""
+    return [path("dev/input", os.path.basename(d)) for d in sorted(glob.glob(path("sys/class/input/event*")))
+            if is_remote(os.path.join(d, "device"))]
+
+
+def is_keyboard(dev):
+    """True for a device with the keys of a keyboard (Esc, Enter, A, Up): its capability bitmap in sysfs, longs of 64 bits, the highest first."""
+    try:
+        bits = sum(int(w, 16) << (64 * i) for i, w in enumerate(reversed(read(os.path.join(dev, "capabilities/key")).split())))
+    except ValueError:
+        return False
+    return all(bits >> k & 1 for k in KEYBOARD_KEYS)
+
+
+def keyboard_devices():
+    """The event nodes of other keyboards (USB, Bluetooth), and the other nodes of the same device (its media keys, its pointer; a phone
+    in keyboard mode has three): they move the launcher while it is open, and are no remote. The same device = the same `uniq`, the
+    Bluetooth address; a node without one (the power button) is not taken for a sibling."""
+    nodes = [(path("dev/input", os.path.basename(d)), os.path.join(d, "device")) for d in sorted(glob.glob(path("sys/class/input/event*")))]
+    nodes = [(p, dev) for p, dev in nodes if not is_remote(dev)]
+    same = {read(os.path.join(dev, "uniq")) for p, dev in nodes if is_keyboard(dev)} - {""}
+    return [p for p, dev in nodes if is_keyboard(dev) or read(os.path.join(dev, "uniq")) in same]
 
 
 def grab(fd, on):
@@ -398,11 +442,15 @@ class Launcher:
 
     def __init__(self):
         self.entries, self.sel, self.last, self.held, self.starting, self.rows = None, 0, 0.0, False, None, ""
+        self.codes = {172}                   # the keys that open and close it (keys.conf launcher_keys; KEY_HOMEPAGE)
+        self.idle_s = LAUNCHER_IDLE_S        # it closes after this long without a key; 0 = it stays until a key is pressed (keys.conf launcher_idle)
+        self.back_closes = True              # Back closes it (keys.conf launcher_back = close); stay: Back does nothing
         self.back = None                     # an `exec` entry with `return = launcher` that runs: {"entry", "proc"}
         self.reopen = None                   # the launcher is to open again: {"select", "until", "next"}
         self.started = float("-inf")         # when it last started a mode unit (the mode watch does not judge the switch)
         self.snap = None                     # the entries, the entry that runs and the signal as the last full open found them
         self.sig_next = 0.0                  # the next look at the signal while the launcher is open (header_follow)
+        self.keyboards = {}                  # the other keyboards' devices (path: fd): held with the remote's, no part of the launcher's closing
 
     def open(self, devices, quiet=False, select=None, fast=False):
         """The page, with the entry `select` (its id; FALLBACK: HDMI input) chosen - none: the one that runs. The header says what runs.
@@ -445,12 +493,16 @@ class Launcher:
             if any([grab(fd, True) for fd in devices.values()]):
                 self.close(devices)
                 log("launcher closed: the remote's devices cannot be held", "<4>")
+            else:
+                for p, fd in self.keyboards.items():     # a keyboard that cannot be held only shares its keys with Kodi
+                    err = grab(fd, True)
+                    err and log("%s: cannot be held (%s)" % (p, err), "<4>")
 
     def close(self, devices, keep=False):
         """keep: a page follows (an entry with `return = launcher`, Settings): h713-osd keeps the launcher on the wall until the page is
         drawn in its place - without, the HDMI picture stood between the two for the page's first drawing (0.20 s, HY310 17.10.2026)."""
         self.entries, self.held, self.starting = None, False, None
-        for fd in devices.values():
+        for fd in list(devices.values()) + list(self.keyboards.values()):
             grab(fd, False)                  # first: Kodi and h713-power read again before the overlay is gone
         ctl(OSD_SOCK, "launcher close keep" if keep else "launcher close", quiet=True)
 
@@ -476,8 +528,10 @@ class Launcher:
             if sel != self.sel:
                 self.sel = sel
                 self.osd("launcher %d" % sel, devices)
-        elif code in (172, 158) and value == 1:
+        elif (code in self.codes or (code == 158 and (self.back_closes or self.starting))) and value == 1:
             self.close(devices)
+        elif code == 158 and not self.back_closes:
+            pass                             # launcher_back = stay: the launcher takes the key (all of its events) and nothing else happens
         elif code == 352 and value == 1:
             if not self.osd("launcher %d" % self.sel, devices):     # the same selection again: h713-osd still shows the page?
                 return True                                          # no: nothing is started blind, the launcher is closed
@@ -585,8 +639,8 @@ class Launcher:
             if not s and self.entries is not None and now >= self.sig_next:
                 self.sig_next = now + SIGNAL_RECHECK_S
                 self.header_follow(devices)
-            if self.entries is not None and now - self.last > LAUNCHER_IDLE_S:
-                log("launcher closed: no key for %d s" % LAUNCHER_IDLE_S)
+            if self.entries is not None and self.idle_s and now - self.last > self.idle_s:
+                log("launcher closed: no key for %d s" % self.idle_s)
                 self.close(devices)
 
 
@@ -729,11 +783,17 @@ def run(once):
     conf = Config()
     devices, buf, rescan, told = {}, {}, 0.0, set()
     focus, launcher, modes = Focus(), Launcher(), Modes()
+    launcher.codes = conf.launcher_codes()
+    launcher.idle_s = conf.number("launcher_idle")
+    launcher.back_closes = conf.values["launcher_back"] == "close"
     boot = None if os.path.exists(path(BOOT_FLAG)) else {"until": time.monotonic() + BOOT_WAIT_S, "next": 0.0,
                                                            "slept": time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()}
     while True:
         if time.monotonic() >= rescan:
             conf.load()
+            launcher.codes = conf.launcher_codes()      # a changed launcher_keys counts at the next look, like the other keys.conf lines
+            launcher.idle_s = conf.number("launcher_idle")
+            launcher.back_closes = conf.values["launcher_back"] == "close"
             modes.rescan()
             want = remote_devices()
             for p in set(devices) - set(want):
@@ -752,9 +812,22 @@ def run(once):
                         log("listening on %s%s" % (p, note))
                     except OSError as e:
                         log("%s: %s" % (p, e.strerror), "<4>")
+            kbd = launcher.keyboards
+            want = keyboard_devices()
+            for p in set(kbd) - set(want):
+                os.close(kbd.pop(p))
+            for p in want:
+                if p not in kbd:
+                    try:
+                        kbd[p] = os.open(p, os.O_RDONLY | os.O_NONBLOCK)
+                        if launcher.entries is not None:
+                            grab(kbd[p], True)       # a keyboard that connects while the launcher is open
+                        log("keyboard %s: keys move the open launcher" % p)
+                    except OSError as e:
+                        log("%s: %s" % (p, e.strerror), "<4>")
             rescan = time.monotonic() + 5
         waits = [launcher.back["fd"]] if launcher.back and launcher.back.get("fd") is not None else []
-        ready = select.select(list(devices.values()) + waits, [], [], 0.05 if launcher.reopen or (launcher.back and not waits) else 0.25)[0]   # quick while a way back is due
+        ready = select.select(list(devices.values()) + list(launcher.keyboards.values()) + waits, [], [], 0.05 if launcher.reopen or (launcher.back and not waits) else 0.25)[0]   # quick while a way back is due
         acted = False
         if boot and boot_launcher(launcher, devices, conf, boot):
             acted, boot = launcher.entries is not None, None             # (acted: the tests' --once returns after this round)
@@ -778,7 +851,7 @@ def run(once):
             n = len(data) - len(data) % EVENT.size
             buf[p] = data[n:]
             for sec, usec, typ, code, value in EVENT.iter_unpack(data[:n]):
-                if typ != EV_KEY or (value not in (1, 2) and not (value == 0 and code == 172)):
+                if typ != EV_KEY or (value not in (1, 2) and not (value == 0 and code in launcher.codes)):
                     continue
                 if TRACE:                    # the key-to-wall measurement: the kernel's stamp of the key and the time it was read, CLOCK_REALTIME
                     log("trace: %s value %d stamped %.4f read %.4f" % (NAMES.get(code, code), value, sec + usec / 1e6, time.time()))
@@ -788,7 +861,7 @@ def run(once):
                 acted = True
                 if launcher.entries is not None and launcher.key(code, value, devices):
                     continue
-                if code == 172:
+                if code in launcher.codes:
                     launcher.open(devices) if value == 1 else launcher.hold(devices) if value == 0 else None
                 elif code == 115:
                     action_volume(conf.number("volume_step"))
@@ -806,6 +879,27 @@ def run(once):
                 elif code != 116 and code not in told:
                     told.add(code)           # once: how a new key shows its code
                     log("%s (code %d): no meaning here" % (NAMES.get(code, "key"), code))
+        for p, fd in list(launcher.keyboards.items()):
+            if fd not in ready:
+                continue
+            try:
+                chunk = os.read(fd, EVENT.size * 64)
+            except OSError as e:
+                if e.errno == errno.EAGAIN:
+                    continue
+                chunk = b""
+            if not chunk:                    # the keyboard went away
+                os.close(fd)
+                del launcher.keyboards[p]
+                rescan = time.monotonic() + 1
+                continue
+            data = buf.pop(p, b"") + chunk
+            n = len(data) - len(data) % EVENT.size
+            buf[p] = data[n:]
+            for sec, usec, typ, code, value in EVENT.iter_unpack(data[:n]):
+                if typ == EV_KEY and value in (1, 2) and launcher.entries is not None and code in KEYBOARD_KEY:
+                    acted = True             # nothing else: with the launcher closed a keyboard is Kodi's alone
+                    launcher.key(KEYBOARD_KEY[code], value, devices)
         focus.tick()
         launcher.tick(devices)
         if boot is None:                     # not before the start is settled: its mode is what last-mode must still say
@@ -828,6 +922,12 @@ def status():
     return 0
 
 
+def forget_stale_launcher():
+    """A launcher page that is still on the wall from an earlier run (the service restarted or crashed with it open) belongs to nobody
+    now: this run holds no device for it, so its keys would reach Kodi. h713-osd closes only the launcher and only when it is open."""
+    ctl(OSD_SOCK, "launcher close", quiet=True)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="h713-keys", description=__doc__.split("\n\n")[1])
     sub = p.add_subparsers(dest="command", required=True)
@@ -835,6 +935,8 @@ def main(argv=None):
         "--once", action="store_true", help="return after the first round with a key (the tests)")
     sub.add_parser("status", help="the configuration, the remote's devices, the daemons")
     a = p.parse_args(argv)
+    if a.command == "run" and not a.once:
+        forget_stale_launcher()
     return run(a.once) if a.command == "run" else status()
 
 

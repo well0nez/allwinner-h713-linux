@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Home is the launcher's (keys.conf launcher_keys, KEY_HOMEPAGE by default): h713-keys opens it and holds the remote's devices
+     from then on, so Kodi gets nothing while it is open - but the press that opens it reaches Kodi like any other, and Kodi's
+     keyboard.xml maps the home-page key (KEY_HOMEPAGE, which Kodi names browser_home; homepage is mapped too) to
+     ActivateWindow(Home). noop leaves it to h713-keys.
+     A remote that gives the launcher to another key (launcher_keys = KEY_RECORD, say, a source key) leaves Home to Kodi: an image
+     for it does not install this file. Kodi reads every file in userdata/keymaps/. -->
+<keymap>
+  <global>
+    <keyboard>
+      <homepage>noop</homepage>
+      <browser_home>noop</browser_home>
+    </keyboard>
+  </global>
+</keymap>
