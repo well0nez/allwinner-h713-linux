@@ -45,6 +45,9 @@ SYSROOT     ?= /srv/h713-rootfs
 MESA_PREFIX ?= $(CURDIR)/../../../src/mainline/build/mesa-stage/usr/local
 TARGET      ?= aarch64-linux-gnu
 CROSS_CC    ?= clang
+# The A53 r0p0..r0p4 (this SoC's cores) have erratum 843419: an ADRP in the last bytes of a 4 KB page followed by a load or store can use a
+# wrong address. The kernel works around it for itself; lld routes such sequences through veneers. Empty for a build without the fix.
+CROSS_LD ?= -Wl,--fix-cortex-a53-843419
 
 HOST_CC       ?= cc
 HOST_CPPFLAGS ?= $(shell pkg-config --cflags egl glesv2 libdrm 2>/dev/null)
@@ -85,7 +88,7 @@ REPRO_CFLAGS = -ffile-prefix-map=$(abspath .)=. -ffile-prefix-map=$(abspath $(SY
                -ffile-prefix-map=$(abspath $(MESA_PREFIX))=/mesa
 
 h713-warp.$(TARGET): $(SRC) $(HDR)
-	$(CROSS_CC) --target=$(TARGET) --sysroot=$(SYSROOT) -fuse-ld=lld \
+	$(CROSS_CC) --target=$(TARGET) --sysroot=$(SYSROOT) -fuse-ld=lld $(CROSS_LD) \
 	    $(CFLAGS) $(REPRO_CFLAGS) $(LDFLAGS) -I$(MESA_PREFIX)/include \
 	    -I$(SYSROOT)/usr/include/libdrm \
 	    -L$(MESA_PREFIX)/lib -L$(SYSROOT)/usr/lib/$(TARGET) \

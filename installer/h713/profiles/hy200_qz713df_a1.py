@@ -109,6 +109,24 @@ _PLUS_STOCK = {
     "strong_features": _STRONG + ("sunxi_version",),
 }
 
+_X1BQ_STOCK = {
+    "android": "11",                         # fingerprint ":11/"; system build.prop ro.build.version.release
+    "sunxi_version": None,                   # a device does not carry it
+    "build_fingerprint": "Allwinner/h713_tuna_p3/h713-tuna_p3:11/RP1A.201005.006/projector07251705:user/release-keys",
+    "uboot_version": "U-Boot 2018.05-00026-gdfcfa80-dirty (Jul 25 2025 - 17:03:31 +0800)",
+    "arisc_version": "TV-303  ARISC  00.00.00.09 Date:Jul 25 2025",
+    "package_items": {                       # D: sunxi-package at LBA 24576 (32800 identical); monitor and optee are the 2025-05 firmware's
+        "u-boot":  ( 638976, "89e019e5c4ed50ce13300da0ccdfa09dbeccf87afccde0545f1b73ac3172d697"),
+        "monitor": (  66060, "95596d11aa6d10c0f3c8ef2c0d6fa01446be320c412decc201a5b547d6475ed7"),
+        "scp":     ( 176132, "c1adeb9303459ea6bc6de99074e8b4396110e979ddd6a23f3498bead7ef97e7d"),
+        "optee":   ( 275328, "9b3addd56be7b1fe8d5fbcaafed191239ed77bde5190f91e6725b7ffa8916b61"),
+        "dtb":     (  73728, "64c1fc953f4d42dc7122930fd868e54ae6cb041e0f8c8f93e1d494079e922c9c"),
+    },
+    "vendor_size": 114421760,                # D: vendor_a in the super LP metadata
+    # The MIPS database is the HY300 Pro+'s (27e2abad...), so it does not pin this firmware down.
+    "strong_features": _STRONG,
+}
+
 PROFILE = {
     "id": "hy200_qz713df_a1",
     "name": "HY200 QZ713DF A1",
@@ -236,6 +254,40 @@ PROFILE = {
             "reference": None,               # no device with this firmware has been extracted
             # J: libmspsound is not in its firmware_hints; database.TSE is recorded, not strong.
             "expected": _expected(_PLUS_STOCK, "allwinner,tv303", None,
+                                  "27e2abad947f319b7b5da229f1b078a6a986592718f98dcd745215338fcd4f81"),
+        },
+        "projector07251705": {
+            "name": "HY300 Pro X1BQ (HY200 QZ713DF A1, stock 2025-07-25)",
+            "description": "HY300 PRO+ (device label), project type X1BQ -- HY200 QZ713DF A1, DDR3 792 MHz, stock build 2025-07-25 "
+                           "(projector07251705)",
+            # D: a dump of a real device (read over ADB on 2026-11-06). The release kernel and rootfs first ran on it
+            # from a USB stick (FEL, RAM-only U-Boot): Kodi, HDMI input with sound, the remote, Wi-Fi. Since 2026-11-15
+            # they run from its eMMC (a --test-image install after a full backup). One unit, so partial until verified.
+            "status": "partial",
+            "verified_by": None,
+            "stock": _X1BQ_STOCK,
+            "dram": dict(_DRAM, clk=792, para2=0x04000000, tpr13=0xb4016103,
+                         source="dump 2026-11-06, vendor boot0 at LBA 16 and 256 (h713-install identify row)"),
+            "layout": {
+                "disk_sectors": 15269888,    # D: the unit's own eMMC
+                "first_usable": 73728,
+                "entries": 26,
+                "partitions": _PARTITIONS + [("UDISK", 5555200, 9714655, None)],
+                "raw": [("boot0_sdcard.fex", 16), ("boot0_sdcard.fex", 256),
+                        ("boot_package.fex", 24576), ("boot_package.fex", 32800)],
+                "sunxi_gpt_disagrees": None,  # unknown: no sys_partition.fex of this firmware
+            },
+            "mips": {
+                "sources": _MIPS_SOURCES,
+                "revisions": [               # D: bootloader_a/b and vendor carry 19 files, display.bin the same in all three
+                    # hdcp_wait_va from h713.hdcpsite.search() over this display.bin: one hit with context at offset 0x3d538
+                    {"size": 1255664, "sha256": "4628cbaf8c93ea12ec59e871e4250facf0773daae722b251c73f1fad81e80c2c",
+                     "name": "HY200 QZ713DF_A1 (2025-07-25)", "hdcp_wait_va": 0x4b13d538},
+                ],
+            },
+            "reference": None,               # no h713-extract reference set recorded for this firmware yet
+            "expected": _expected(_X1BQ_STOCK, "allwinner,tv303",
+                                  "61f349440c08dd28ef1289f463a7934b3213b15518113ff1044f881bf237e8c4",
                                   "27e2abad947f319b7b5da229f1b078a6a986592718f98dcd745215338fcd4f81"),
         },
     },

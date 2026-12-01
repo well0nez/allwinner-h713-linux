@@ -77,6 +77,7 @@ Klon ohne diesen Ordner — dann fehlen dir die Geräteangaben, und du fragst na
 |---|---|
 | `installer/h713-mkimage` | eigene Abbilder zusammensetzen |
 | `installer/h713-hdcpkey` | sagt, welches HDCP-Material ein Gerät hat; **sucht**, statt die Region zu unterstellen |
+| `tools/x1bq-stick/populate-stick-root.sh` | die Wurzel eines USB-Sticks (oder einer Karte) für ein X1BQ-artiges Gerät herrichten: Firmware und Bildtabellen aus `h713-extract`, fstab ([`tools/x1bq-stick/README.md`](tools/x1bq-stick/README.md)); schreibt nur in den entpackten Baum, nie auf das Gerät |
 | `mainline/build/uboot-build.sh` | ein U-Boot-Ziel einzeln bauen (Rolle `release`, `installer`, `netboot`, …) |
 | `release/doku-index.py` | `doku/INDEX.md` neu erzeugen |
 | IDA Pro, Ghidra | Reverse Engineering; Pfade in `referenz/werkzeuge.md` |

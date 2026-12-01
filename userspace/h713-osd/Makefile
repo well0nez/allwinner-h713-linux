@@ -22,6 +22,9 @@ SYSROOT ?= /srv/h713-rootfs
 FT      ?= $(SYSROOT)
 TARGET  ?= aarch64-linux-gnu
 CROSS_CC ?= clang
+# The A53 r0p0..r0p4 (this SoC's cores) have erratum 843419: an ADRP in the last bytes of a 4 KB page followed by a load or store can use a
+# wrong address. The kernel works around it for itself; lld routes such sequences through veneers. Empty for a build without the fix.
+CROSS_LD ?= -Wl,--fix-cortex-a53-843419
 HOST_CC ?= cc
 PREFIX  ?= /usr/local
 REPRO_CFLAGS = -ffile-prefix-map=$(abspath .)=. -ffile-prefix-map=$(abspath ..)=.. \
@@ -30,7 +33,7 @@ REPRO_CFLAGS = -ffile-prefix-map=$(abspath .)=. -ffile-prefix-map=$(abspath ..)=
 cross: h713-osd.$(TARGET)
 
 h713-osd.$(TARGET): $(SRC) $(HDR)
-	$(CROSS_CC) --target=$(TARGET) --sysroot=$(SYSROOT) -fuse-ld=lld $(CFLAGS) $(REPRO_CFLAGS) $(INC) \
+	$(CROSS_CC) --target=$(TARGET) --sysroot=$(SYSROOT) -fuse-ld=lld $(CROSS_LD) $(CFLAGS) $(REPRO_CFLAGS) $(INC) \
 	    -isystem $(FT)/usr/include/freetype2 -o $@ $(SRC) -L$(FT)/usr/lib/aarch64-linux-gnu \
 	    -Wl,-Bstatic -lfreetype -lpng16 -lbz2 -lbrotlidec -lbrotlicommon -lz -Wl,-Bdynamic -lm -pthread
 

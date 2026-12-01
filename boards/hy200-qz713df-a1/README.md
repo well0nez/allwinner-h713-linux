@@ -78,6 +78,41 @@ from the environment's `h713_project`, else from `panel_config.ini`, never from 
 `h713-install` writes `h713_project` and `/etc/h713/board` (`project_id = 0x34`) from the device's own
 `panel_config.ini`.
 
+## A third firmware: `projector07251705` (the "X1BQ"), `partial`
+
+The "HY300 PRO+" of project type X1BQ (variant `variants/projector07251705`, installer profile `hy200_qz713df_a1/projector07251705`) is
+a firmware of this board family dated 2025-07-25. Whether its PCB is the same as the other two units' has not been looked at: the unit has not
+been opened. What is known is that the stock device tree in its boot package (`dtb` item, read from the dump of 6 Nov 2026) names the same
+panel supply (PF6), panel reset (PH16), lamp and fan enable (PB5), USB1 VBUS (PL3), panel PWM channel (2, 25 kHz, 75 %) and panel timing
+(dual port, 148.5 MHz dot clock, the same power-on delays) as the HY300PRO-G-EU's stock tree does (kernel patches 0167 and 0247 record its
+PF6 and PL3). It differs in
+its own U-Boot, ARISC, `dtb` and `display.bin`, in a `motor_ctr` node that is enabled although the unit has a hand focus wheel, and in the
+accelerometer's mounting (below). `h713-install identify` on its eMMC dump matches on the `u-boot`, `scp` and `dtb` hashes, the U-Boot
+and ARISC versions and the build fingerprint, and says `partial`, so nothing is written for it by default. The release kernel and rootfs
+first ran on it from a USB stick (RAM only, no eMMC write). On 15 Nov 2026, after a full backup of its eMMC, they were installed to the eMMC
+from a TEST table (`h713-install install <TABLE> --test-image --small --vendor <extract>`; written, read back equal, secure storage
+untouched) and have run from there since. The status stays `partial` until the maintainer marks the variant verified (`VERIFIED_BY`).
+
+| | |
+|---|---|
+| Stock | Android 11, `ro.build.display.id` `projector.20250725.170704`; `persist.sys.prj.type=X1BQ`, `ro.product.model=ADT-3`. Two fingerprints, both of this one running build (`getprop` over ADB, all dated 25 Jul 2025 17:05:53 CST): `ro.build.fingerprint` is the ADT-3 family's form, `ADT-3/adt3/adt3:11/RP1A.201005.006/projector.20250725.170704:user/release-keys`, which the other ADT-3 boards share and which does not tell them apart; the vendor, odm, product, system, system_ext and boot image properties (`ro.vendor.build.fingerprint` and the others) all say `Allwinner/h713_tuna_p3/h713-tuna_p3:11/RP1A.201005.006/projector07251705:user/release-keys`, which is the one the installer reads from the vendor partition and the profile records |
+| eMMC | 15 269 888 sectors (7 818 182 656 B), 26 GPT entries with `Reserve0_a`/`Reserve0_b` and `UDISK` last |
+| DRAM | boot0 at LBA 16: 792 MHz. The other 22 of its 24 words are in this board's `uboot.config`, so the board's U-Boot base with `DRAM_CLK=792` fits it |
+| display.bin | 1 255 664 B, sha256 `4628cbaf8c93ea12ec59e871e4250facf0773daae722b251c73f1fad81e80c2c`; the `monitor` and `optee` boot-package items, `hy310-edid.bin`, `msp-patch.bin` and `libmspsound` are the 2025-05 firmware's, byte for byte; the `u-boot`, `scp` (ARISC), `dtb` and `display.bin` are its own |
+| Fan | tacho PH13 (5670 rpm at boot), as the tree says |
+| Accelerometer | SC7A20 (`iio:device2`), **mounted the other way up from the HY310's** (turned 180 degrees about y): flat reads raw z -1 g, the nose up raises raw y as there, the left side up raises raw x where the HY310's falls. The variant's `KEYSTONE="axis_roll=+x axis_vertical=-z"` sets that; with the defaults the tool called a level projector 17-27 degrees pitched and `h713-keystone reference` was refused as "more than 45 degrees off flat" |
+| Camera | none: the only video nodes are `/dev/video0` (cedrus) and `/dev/video1` (hdmirx) |
+| Focus | a hand wheel. The stock `default.prop` says `persist.sys.is.motor=0`; the limiter PH14 did not change while the wheel was turned end to end, and the stock half-step table on PH4..PH7 moved nothing. The tree's `motor_ctr` off is right for it |
+| IR remote | NEC address `0x00` like the HY300's, other commands ([remote](../../docs/subsystems/remote.md)) |
+| Display firmware log | `cpu_comm`'s dump works with `allwinner,elog = <0x4b48be14 0x4b272db0>`; the tree's HY310 addresses print nothing for this display.bin. A per-firmware value cannot be put in the one board tree today |
+| HDMI input, audio | A laptop mirrored over HDMI (1920×1080p60, BT.709 limited range) shows fully and sharply; `h713-tv` finds the signal on its own and Kodi comes back clean after leaving HDMI. Sound from the laptop plays on the projector speaker. Local sound (Kodi, `h713-keys` beeps) goes through the DSP bridge card `hy310hdmi`; the codec's own PCM is silent while `DAC Source` is I2S. Not tried: HDCP-protected content, standby and wake |
+| Not supported | HDMI CEC (nothing reads it) |
+
+The keystone reference of this unit's stand is not usable as a reference pose (its flattest notch is about 6 degrees nose-down, not level), so
+the variant stores none and the automatic keystone corrects against the ideal level ([h713-keystone](../../docs/tools/h713-keystone.md)).
+
+Still open for this firmware: the elog addresses per firmware, and a second unit.
+
 ## What we do not know
 
 - whether anything of ours runs on a 2025-09 unit, and that unit's real eMMC size and DRAM size
