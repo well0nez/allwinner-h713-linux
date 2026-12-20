@@ -15,6 +15,8 @@ Description=H713: the board's optional hardware against /etc/h713/features
 [Service]
 Type=exec
 ExecStart=/usr/local/bin/h713-features check --wait 30
+RuntimeDirectory=h713-features
+RuntimeDirectoryPreserve=yes
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

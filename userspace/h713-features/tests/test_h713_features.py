@@ -160,6 +160,18 @@ class Features(unittest.TestCase):
         self.assertEqual(hf.read_record(board.record), ("x", set()))
         self.assertIn("FEATURES: none", board.run().stdout)
 
+    def test_a_zero_gravity_accelerometer_is_treated_as_absent(self):
+        board = self.board("accelerometer", record=GEU)
+        for axis in ("x", "y", "z"):
+            board.write("bus/iio/devices/iio:device0/in_accel_%s_raw" % axis, "0")
+        board.write("bus/iio/devices/iio:device0/in_accel_z_scale", "0.0098")
+        status = board.run("status")
+        self.assertEqual(status.returncode, 0)
+        self.assertIn("accelerometer   not present on this board", status.stdout)
+        check = board.run("check", "--wait", "0")
+        self.assertEqual(check.returncode, 0)
+        self.assertIn("warning: accelerometer: not present on this board", check.stderr)
+
     def test_the_search_rules_are_the_tools_own(self):
         """A rule that drifts from the tool's would hide a control the tool can use."""
         userspace = os.path.dirname(os.path.dirname(TOOL))
