@@ -19,6 +19,7 @@ import sys
 import time
 
 SYS, RECORD = os.environ.get("H713_SYS", "/sys"), "/etc/h713/features"
+ACCEL_BAD_CACHE = "/run/h713-features/accel-bad"
 NAMES = ("camera", "accelerometer", "focus-motor", "lamp-modes")
 CAMERA_NAMES = ("HD camera", "HYSD-VAF02")   # h713-cam, h713-autofocus: the uvcvideo name (HY310, L018)
 MOTOR_DRIVER = "hy310-focus-motor"   # h713-focus, h713-autofocus
@@ -48,10 +49,35 @@ def probe():
         if any(n in (_read(path) or "") for n in CAMERA_NAMES):
             found["camera"] = "/dev/" + os.path.basename(os.path.dirname(path))
             break
+    bad_nodes = set((_read(ACCEL_BAD_CACHE) or "").splitlines()) if SYS == "/sys" else set()
     for path in _glob("bus/iio/devices/iio:device*/in_accel_x_raw"):
         node = os.path.dirname(path)
-        found["accelerometer"] = "%s (%s)" % (os.path.basename(node),
-                                              _read(os.path.join(node, "name")) or "?")
+        real = os.path.realpath(node)
+        if SYS == "/sys" and real in bad_nodes:
+            break
+        name = _read(os.path.join(node, "name")) or "?"
+        axes = [_read(os.path.join(node, "in_accel_%s_raw" % a)) for a in "xyz"]
+        scale = _read(os.path.join(node, "in_accel_z_scale"))
+        if all(v is not None for v in axes) and scale is not None:
+            try:
+                mag = sum(float(v) ** 2 for v in axes) ** 0.5 * float(scale)
+            except ValueError:
+                mag = 1.0
+            # A node that reports no gravity is not a usable tilt sensor:
+            # h713-keystone once --apply and Turn to wall cannot work with it.
+            # Cache the dead node path so repeated status calls avoid slow IIO
+            # read timeouts (e.g. under ProtectSystem=strict with RuntimeDirectory).
+            if mag < 0.5:
+                if SYS == "/sys":
+                    try:
+                        bad_nodes.add(real)
+                        os.makedirs(os.path.dirname(ACCEL_BAD_CACHE), exist_ok=True)
+                        with open(ACCEL_BAD_CACHE, "w") as fh:
+                            fh.write("\n".join(sorted(bad_nodes)) + "\n")
+                    except OSError:
+                        pass
+                break
+        found["accelerometer"] = "%s (%s)" % (os.path.basename(node), name)
         break
     hits = (_glob("bus/platform/drivers/%s/*/motor_limit" % MOTOR_DRIVER)
             or _glob("devices/platform/*/motor_limit"))
