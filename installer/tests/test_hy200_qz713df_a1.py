@@ -333,7 +333,9 @@ class MkimageCutsForTheProfileSize(unittest.TestCase):
         self.assertEqual(mkimage.disk_sectors_for(GEU_ID), GEU)
         self.assertEqual(mkimage.disk_sectors_for(T08_SMALL_ID), T08_SMALL)   # the issue #10 unit's eMMC (10.11.2026)
         for board in units():
-            if board not in (GEU_ID, T08_SMALL_ID):
+            if board == "hy300_t08/fw20241211":
+                self.assertEqual(mkimage.disk_sectors_for(board), T08_SMALL)
+            elif board not in (GEU_ID, T08_SMALL_ID):
                 self.assertEqual(mkimage.disk_sectors_for(board), HY310, board)
         for wrong in ("hy300-pro",                                # the board dir id, not the profile
                       "hy200_qz713df_a1",                         # a board with variants needs one

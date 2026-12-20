@@ -137,6 +137,7 @@ class AgainstTheRealContainer(unittest.TestCase):
         """A device partitioned the way this image's own sys_partition.fex says -- the device the
         image belongs to. FB-INSTALL: the HY310's table stood in here before, and under it the
         HY350 image relabels `private` (4891648 there, 6988800 here), which is now a refusal."""
+        support.need([fakedisk.IMAGES[board]])
         import pathlib
         from h713.fex import stock_plan
         from h713.imagewty import Imagewty

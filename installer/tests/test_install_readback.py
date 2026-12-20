@@ -201,6 +201,8 @@ class ThePlan(unittest.TestCase):
         self.assertEqual(len(sources), 42)
         self.assertIn("3 of 13 files not in %s" % self.out, self.log.text)
         self.assertIn("another WLAN firmware set", self.log.text)
+        self.assertNotIn("WLAN stays off", self.log.text)
+        self.assertIn("firmware revision", self.log.text)
 
     def test_the_boot_logo_is_optional_on_its_own(self):
         sources = self.sources(leave_out=("boot/bootlogo.bmp",))
