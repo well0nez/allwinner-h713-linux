@@ -161,6 +161,45 @@ def _expected(stock, libmspsound):
             "sunxi_version": stock["sunxi_version"], "mips_database_sha256": _DATABASE}
 
 
+# Measured from the December 2024 HY300Pro backup, including the 2 GiB super partition.
+_FW20241211_STOCK = {'android': '11 (UI_Veng.projector.20241211.154238)',
+ 'sunxi_version': None,
+ 'build_fingerprint': 'ADT-3/adt3/adt3:10/QTT1.200116.002.B6/6245789:user/release-keys',
+ 'uboot_version': 'U-Boot 2018.05-00020-g140562e (Apr 22 2024 - 02:15:25 +0000) Allwinner Technology',
+ 'arisc_version': 'TV-303  ARISC  00.00.00.09 Date:May 21 2024 Time: 14:32:25',
+ 'package_items': {'u-boot': (638976, '10af8e609312e3a87e660fcc31cc00c6dcaa1b61dfb2a8703557a7e8a659ac3c'),
+                   'monitor': (65996, '2dc43c309aeadf010353ac4fda0b91367eb25e9694cadbf6277874fb92be5e43'),
+                   'scp': (176132, '41768bbee9a9a5c3bfaeeedda07a9bf787a9c857b508dacff02da1b17401f767'),
+                   'optee': (267136, 'c391dde39995529ab70b883ec4499a7f44954d439d1d6d0f9ccfa3ae01ea762a'),
+                   'dtb': (71168, 'fb6f39ee4b0ba91a5bd47f06cf57110cd2d195a558a090213405282fe0c2d596')},
+ 'vendor_size': 114851840,
+ 'strong_features': ('scp_sha256', 'uboot_sha256', 'dtb_sha256', 'uboot_version', 'arisc_version')}
+_FW20241211_PARTITIONS = [('bootloader_a', 73728, 65536, 'boot-resource.fex'),
+ ('bootloader_b', 139264, 65536, None),
+ ('env_a', 204800, 512, 'env.fex'),
+ ('env_b', 205312, 512, None),
+ ('boot_a', 205824, 131072, 'boot.fex'),
+ ('boot_b', 336896, 131072, None),
+ ('vendor_boot_a', 467968, 65536, 'vendor_boot.fex'),
+ ('vendor_boot_b', 533504, 65536, None),
+ ('super', 599040, 4194304, 'super.fex'),
+ ('misc', 4793344, 32768, 'misc.fex'),
+ ('vbmeta_a', 4826112, 256, 'vbmeta.fex'),
+ ('vbmeta_b', 4826368, 256, None),
+ ('vbmeta_system_a', 4826624, 128, 'vbmeta_system.fex'),
+ ('vbmeta_system_b', 4826752, 128, None),
+ ('vbmeta_vendor_a', 4826880, 128, 'vbmeta_vendor.fex'),
+ ('vbmeta_vendor_b', 4827008, 128, None),
+ ('frp', 4827136, 1024, None),
+ ('empty', 4828160, 30720, None),
+ ('metadata', 4858880, 32768, None),
+ ('private', 4891648, 32768, None),
+ ('dtbo_a', 4924416, 4096, 'dtbo.fex'),
+ ('dtbo_b', 4928512, 4096, None),
+ ('media_data', 4932608, 32768, None),
+ ('Reserve0', 4965376, 32768, 'Reserve0.fex'),
+ ('UDISK', 4998144, 9944031, None)]
+
 PROFILE = {
     "id": "hy300_t08",
     "name": "HY300 T08",
@@ -192,6 +231,18 @@ PROFILE = {
     "board_dt": "sun50i-h713-hy300-t08",
     "uboot_board": "hy300_t08",
     "variants": {
+        "fw20241211": {
+            "name": "HY300Pro T08 (December 11, 2024)",
+            "description": "April 22 U-Boot, May 21 ARISC, 640 MHz DDR3, 720p, AIC8800D80",
+            "status": "profile-only",
+            "verified_by": None,
+            "stock": _FW20241211_STOCK,
+            "dram": dict(_DRAM, source="Stock boot0 at LBA 16, verified against the complete DRAM block"),
+            "layout": dict(_LAYOUT_T22708, partitions=_FW20241211_PARTITIONS),
+            "mips": _MIPS,
+            "reference": None,
+            "expected": _expected(_FW20241211_STOCK, None),
+        },
         "ota20240419": {
             "name": "HY300 T08 (stock OTA 2024-04-19)",
             "description": "HY300 T08 -- the stock OTA image of 2024-04-19 (U-Boot 2024-04-15, ARISC 2024-04-19)",

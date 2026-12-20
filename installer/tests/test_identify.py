@@ -133,6 +133,20 @@ class Images(unittest.TestCase):
         self.assertEqual((best, candidates), ("hy300_t08/fw20250221", ["hy300_t08/fw20250221"]))
         self.assertEqual(get("hy300_t08/fw20250221")["layout"]["disk_sectors"], 14942208)
 
+    def test_t08_december_2024_identification_and_stock_layout(self):
+        from h713.profiles import expected_features
+        key = "hy300_t08/fw20241211"
+        row = dict(expected_features(get(key)))
+        row.update(uboot_sha256="10af8e609312e3a87e660fcc31cc00c6dcaa1b61dfb2a8703557a7e8a659ac3c",
+                   scp_sha256="41768bbee9a9a5c3bfaeeedda07a9bf787a9c857b508dacff02da1b17401f767")
+        self.assertEqual(match_profiles(row)[:2], (key, [key]))
+        self.assertEqual(get(key)["status"], "profile-only")
+        partitions = {n: (lba, count) for n, lba, count, _ in get(key)["layout"]["partitions"]}
+        self.assertEqual(partitions["super"], (599040, 4194304))
+        self.assertEqual(partitions["private"], (4891648, 32768))
+        self.assertEqual(partitions["Reserve0"], (4965376, 32768))
+        self.assertEqual(sum(partitions["UDISK"]), 14942208 - 33)
+
     def test_the_two_hy300_2023_units_are_the_board_s_two_variants(self):
         # The HY300 with a 2023 firmware has two owners and two boot packages (issues #8 and #11), the same DRAM
         # block, panel and table: one board, variants fw202306 and fw202312. Until 13.11.2026 the first unit was
