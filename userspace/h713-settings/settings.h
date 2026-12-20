@@ -55,6 +55,7 @@ struct area {
 enum key {
 	KE_NONE = 0, KE_UP, KE_DOWN, KE_LEFT, KE_RIGHT, KE_OK, KE_BACK, KE_QUIT, KE_CMD,
 	KE_HOME, KE_POWER, KE_VOL_UP, KE_VOL_DOWN, KE_MUTE, KE_FOCUS_UP, KE_FOCUS_DOWN,
+	KE_PEEK = 16,				/* Menu: bare the wall briefly to see the picture through the current corners */
 };
 
 /* where the tools are: environment overrides for the host tests */
@@ -81,6 +82,7 @@ void input_power(void);			/* hand a Power press to h713-power */
 /* page.c: h713-osd's page channel - a canvas to draw into, and the word which part of it is new */
 int page_open(struct osd_canvas *c, const char *path);
 int page_show(const int box[4]);	/* 1 shown, 0 kept for the picture's return, -1 gone */
+int page_show_batch(const int box[][4], int n);	/* send all dirty boxes together so h713-osd refreshes once */
 void page_handover(void);		/* Back to the launcher: h713-osd keeps the page until the launcher is drawn */
 void page_close(void);
 
@@ -95,6 +97,6 @@ bool rows_hotkey(int key);		/* volume, mute, focus: the keys h713-keys would act
 int rows_wake_ms(void);			/* how long the loop may sleep: -1 for ever */
 void corner_load(void);			/* the eight values, from warp.conf */
 bool corner_move(int corner, int dx, int dy, char *shown, size_t n);	/* one nudge, answers what the corner is now */
-void corner_mask(int corner);		/* mark a corner (-1: the pattern off) */
+bool corner_mask(int corner);		/* mark a corner (-1: the pattern off); true if warp is actively drawing it */
 
 #endif

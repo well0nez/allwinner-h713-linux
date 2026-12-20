@@ -160,6 +160,9 @@ static int map(int code, int value)
 		return KE_FOCUS_UP;
 	case KEY_F5:
 		return KE_FOCUS_DOWN;
+	case 127:			/* KEY_COMPOSE: the remote's Menu key */
+	case 139:			/* KEY_MENU: the same key before the rules */
+		return KE_PEEK;
 	}
 	return 0;
 }

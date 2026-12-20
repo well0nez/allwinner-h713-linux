@@ -485,6 +485,11 @@ class Launcher:
             waits = bool(e.get("wait") and e.get("unit"))        # the page stays, "Starting X...", until the entry's first picture
             if not waits:
                 self.close(devices, keep=e.get("return") == "launcher" and bool(e.get("exec")))   # a page: handed over
+            try:
+                subprocess.run(["/usr/local/bin/h713-warp", "ctl", "test", "off"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
+            except Exception:
+                pass
             log("launcher: %s" % e["label"])
             proc = None
             try:

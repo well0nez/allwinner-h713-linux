@@ -77,22 +77,77 @@ int page_open(struct osd_canvas *c, const char *path)
 
 /* 1: the rectangle is on the wall; 0: h713-osd keeps it and shows it when the picture is back (no signal at the moment: the
  * autofocus has the panel, a source that changes its mode); -1: h713-osd is gone or refuses */
-int page_show(const int box[4])
+/* send up to h713-osd's page.buf window (160 B) per burst so h713-osd coalesces the rectangles into a single refresh */
+int page_show_batch(const int box[][4], int n)
 {
-	char line[96], answer[96];
-	ssize_t got;
+	int i = 0, shown = 1;
 
 	if (sock < 0)
 		return -1;
-	if (!box[2] || !box[3])
-		return 1;
-	snprintf(line, sizeof(line), "page show %d %d %d %d\n", box[0], box[1], box[2], box[3]);
-	if (send(sock, line, strlen(line), MSG_NOSIGNAL) < 0 || (got = recv(sock, answer, sizeof(answer) - 1, 0)) <= 0)
-		return -1;
-	answer[got] = '\0';
-	if (strncmp(answer, "ok", 2))
-		return -1;
-	return strstr(answer, "waiting") || strstr(answer, "unseen") ? 0 : 1;
+	while (i < n && shown >= 0) {
+		char req[156], ans[256], line[48];
+		size_t rlen = 0, alen = 0;
+		int sent = 0, got_lines = 0;
+
+		while (i < n) {
+			int len;
+
+			if (!box[i][2] || !box[i][3]) {
+				i++;
+				continue;
+			}
+			len = snprintf(line, sizeof(line), "page show %d %d %d %d\n",
+				       box[i][0], box[i][1], box[i][2], box[i][3]);
+			if (len <= 0 || (size_t)len >= sizeof(line))
+				return -1;
+			if (sent > 0 && rlen + (size_t)len > 148)
+				break;
+			memcpy(req + rlen, line, (size_t)len);
+			rlen += (size_t)len;
+			sent++;
+			i++;
+		}
+		if (!sent)
+			break;
+		for (size_t off = 0; off < rlen; ) {
+			ssize_t w = send(sock, req + off, rlen - off, MSG_NOSIGNAL);
+
+			if (w <= 0)
+				return -1;
+			off += (size_t)w;
+		}
+		while (got_lines < sent) {
+			char *nl;
+			ssize_t got = recv(sock, ans + alen, sizeof(ans) - alen - 1, 0);
+
+			if (got <= 0)
+				return -1;
+			alen += (size_t)got;
+			ans[alen] = '\0';
+			while ((nl = strchr(ans, '\n'))) {
+				size_t used = (size_t)(nl - ans) + 1;
+
+				*nl = '\0';
+				if (strncmp(ans, "ok", 2))
+					return -1;
+				if (strstr(ans, "waiting") || strstr(ans, "unseen"))
+					shown = 0;
+				got_lines++;
+				memmove(ans, ans + used, alen - used + 1);
+				alen -= used;
+			}
+			if (alen >= sizeof(ans) - 1)
+				return -1;
+		}
+	}
+	return shown;
+}
+
+int page_show(const int box[4])
+{
+	int one[1][4] = { { box[0], box[1], box[2], box[3] } };
+
+	return page_show_batch(one, 1);
 }
 
 /*
