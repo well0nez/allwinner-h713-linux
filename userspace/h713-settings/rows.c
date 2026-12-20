@@ -715,12 +715,13 @@ bool corner_move(int c, int dx, int dy, char *shown, size_t n)
 	return ok;
 }
 
-void corner_mask(int c)
+bool corner_mask(int c)
 {
-	if (c < 0)
+	if (c < 0) {
 		warp("test off");
-	else
-		warp("test mask %s", corner_name[c]);
+		return false;
+	}
+	return warp("test mask %s", corner_name[c]) && !strstr(reply, "nothing is drawn yet");
 }
 
 /* --- Sound --------------------------------------------------------------------------------------------------- */

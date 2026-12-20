@@ -82,6 +82,8 @@ static int next_key(int ms)
 
 static unsigned dirty;
 static int patience = 10;		/* seconds the page waits for the picture to come back (H713_SETTINGS_PATIENCE) */
+static double peek_end;			/* Menu in corner mode: bare the wall briefly to see the picture through the current corners */
+static bool corner_live;		/* true when h713-warp is actively drawing the calibration mask */
 static double unseen_since;		/* since when h713-osd has only been keeping the page (ms); 0: it is on the wall */
 static const char *snapdir = "";	/* H713_SETTINGS_SNAP: a directory; each drawing is kept in it */
 static int snapn;
@@ -127,7 +129,7 @@ static void corner_show(void)
 
 	corner_move(v.corner, 0, 0, shown, sizeof(shown));	/* no step: just what the corner is */
 	snprintf(v.corner_at, sizeof(v.corner_at), "%s", shown);
-	corner_mask(v.corner);
+	corner_live = corner_mask(v.corner);
 	dirty |= D_NOTE;
 }
 
@@ -135,14 +137,32 @@ static void keys_corners(int k)
 {
 	int dx = k == KE_LEFT ? -1 : k == KE_RIGHT ? 1 : 0, dy = k == KE_UP ? -1 : k == KE_DOWN ? 1 : 0;
 
+	if (k == KE_PEEK) {
+		if (!corner_live)
+			return;			/* nothing live under the page: don't bare the raw tty login console */
+		warp("test off");		/* the mask would cover the peek */
+		tv("bare 2");			/* h713-tv hides the page for 2 s, then shows the wanted page again */
+		peek_end = now_ms() + 2300;
+		dirty |= D_ALL;
+		return;
+	}
 	if (k == KE_BACK) {
-		corner_mask(-1);
+		peek_end = 0;
+		corner_live = false;
+		corner_mask(-1);		/* leaving corner mode must clear the calibration mask */
 		v.f = F_ROWS;
 		dirty |= D_ALL;
 	} else if (k == KE_OK) {
 		v.corner = (v.corner + 1) & 3;
 		corner_show();
 	} else if (k >= KE_UP && k <= KE_RIGHT) {
+		int k2;
+
+		while ((k2 = next_key(0)) >= KE_UP && k2 <= KE_RIGHT) {
+			dx += k2 == KE_LEFT ? -1 : k2 == KE_RIGHT ? 1 : 0;
+			dy += k2 == KE_UP ? -1 : k2 == KE_DOWN ? 1 : 0;
+		}
+		pending_key = k2;
 		corner_move(v.corner, dx, dy, v.corner_at, sizeof(v.corner_at));
 		dirty |= D_NOTE;
 	}
@@ -267,6 +287,10 @@ static void handle(int k)
 			input_close();		/* first: the remote is h713-power's again */
 			input_power();
 		}
+		return;
+	}
+	if (k == KE_PEEK && v.f == F_CORNERS) {
+		keys_corners(k);		/* Menu: bare the wall for a moment, not a volume hotkey */
 		return;
 	}
 	if (k >= KE_VOL_UP) {
@@ -411,11 +435,7 @@ int main(int argc, char **argv)
 			t1 = now_ms();
 			dirty = 0;
 			if (!test)
-				for (int i = 0; i < pieces && shown >= 0; i++) {
-					int s = page_show(box[i]);
-
-					shown = s < 0 ? s : shown && s;
-				}
+				shown = page_show_batch(box, pieces);
 			if (shown < 0) {
 				fprintf(stderr, "h713-settings: h713-osd does not answer -- closing\n");
 				leave = EXIT_GONE;
@@ -448,6 +468,12 @@ int main(int argc, char **argv)
 		}
 		if (quit)
 			break;
+		if (peek_end && now_ms() > peek_end) {
+			peek_end = 0;
+			if (v.f == F_CORNERS)
+				corner_live = corner_mask(v.corner);
+			dirty |= D_ALL;
+		}
 		k = rows_wake_ms();
 		if (idle > 0 && (k < 0 || k > 1000))
 			k = 1000;		/* looks at the clock once a second */
@@ -471,7 +497,7 @@ int main(int argc, char **argv)
 			}
 		}
 		/* nothing to be seen for a while (the signal does not come back): the remote is given back */
-		if (unseen_since && now_ms() - unseen_since > patience * 1000) {
+		if (v.f != F_CORNERS && unseen_since && now_ms() - unseen_since > patience * 1000) {
 			fprintf(stderr, "h713-settings: nothing can be seen for %d s -- closing\n", patience);
 			leave = EXIT_UNSEEN;
 			break;
