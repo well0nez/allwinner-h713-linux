@@ -1,7 +1,9 @@
 # HY350
 
-An H713 projector we know only from its stock firmware image. Nobody working on this repository has
-one in hand; nothing of ours has ever run on it.
+The dedicated HY350 profile comes from a stock firmware image. A retail Magcubic HY320 LCD
+Projector with a board marked `HY350_QZ713_V2` booted Debian from RAM using an adapted HY320
+build. See the [owner's board report](bench-hy350-qz713-v2.md) for the setup and test results.
+The dedicated HY350 profile still needs a device test.
 
 | | |
 |---|---|
