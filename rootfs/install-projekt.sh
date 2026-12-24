@@ -198,6 +198,39 @@ board_keystone() {
 		printf '%s' "${KEYSTONE:-}" ) || { warn "boards/$H713_BOARD: board.env not sourceable"; return 1; }
 }
 
+# IR_KEYS of boards/$H713_BOARD (variant.env over board.env): "SCANCODE=KEY_NAME" words, the keys of this board's IR remote that the shared kernel
+# keymap gives another key (a source key that is the HY300's focus key there). etc/udev/rules.d/71-h713-ir-keys.rules, which udev's keyboard
+# builtin applies to the IR receiver when it appears, like 70-h713-remote.rules does for OK and Menu. Empty: no file.
+board_ir_keys() {
+	local env="$PROJECT_ROOT/boards/$H713_BOARD/board.env" got word
+	got=$( set +u; . "$env" >/dev/null 2>&1 || exit 1
+		[[ -z "$H713_VARIANT" ]] || . "${env%/board.env}/variants/$H713_VARIANT/variant.env" >/dev/null 2>&1 || exit 1
+		printf '%s' "${IR_KEYS:-}" ) || { warn "boards/$H713_BOARD: board.env not sourceable"; return 1; }
+	for word in $got; do
+		[[ "$word" =~ ^0x[0-9a-fA-F]{1,6}=KEY_[A-Z0-9_]+$ ]] || \
+			{ warn "boards/$H713_BOARD: IR_KEYS '$word' is not SCANCODE=KEY_NAME like 0x98=KEY_RECORD"; return 1; }
+	done
+	printf '%s' "$got"
+}
+set_ir_keys() {
+	local tree="$1" words="$2" word code name lines=""
+	for word in $words; do
+		code=${word%%=*}; code=${code#0x}; name=${word#*=KEY_}
+		lines+=" ENV{KEYBOARD_KEY_${code,,}}=\"${name,,}\","
+	done
+	install -d -m 0755 "$tree/etc/udev/rules.d"
+	{
+		echo "# Written by install-projekt.sh from IR_KEYS of the board ($words): keys of this board's IR remote that the shared kernel keymap"
+		echo "# (rc-h713-fd02) gives another key. The properties first, the builtin on a line of its own (see 70-h713-remote.rules)."
+		echo 'ACTION=="remove", GOTO="h713_ir_keys_end"'
+		echo 'SUBSYSTEM!="input", GOTO="h713_ir_keys_end"'
+		echo 'KERNEL!="event[0-9]*", GOTO="h713_ir_keys_end"'
+		echo "ATTRS{name}==\"sunxi-ir\",${lines} ENV{.H713_IR_KEYS}=\"1\""
+		echo 'ENV{.H713_IR_KEYS}=="1", IMPORT{builtin}="keyboard"'
+		echo 'LABEL="h713_ir_keys_end"'
+	} > "$tree/etc/udev/rules.d/71-h713-ir-keys.rules"
+}
+
 # VOLUME_CURVE of boards/$H713_BOARD (variant.env over board.env): "vendor" -- h713-tv takes the volume curve of the
 # device's own audio_config.ini (the installer puts it into /etc/h713/tvconfig) -- or "builtin"; unset: nothing is written
 # and h713-tv keeps its built-in curve, the HY310's. Another word stops the build.
@@ -376,6 +409,7 @@ check_sources() {
 		[[ -f "$H713_CRUST_BIN" && -n "$H713_BOARD" ]] || \
 			{ warn "H713_CRUST_BIN=$H713_CRUST_BIN: missing, or no H713_BOARD to name it after"; errors=1; }
 	fi
+	if [[ -n "$H713_BOARD" ]] && ! board_ir_keys >/dev/null; then errors=1; fi
 	if ((H713_STANDBY)); then
 		[[ -n "$H713_CRUST_BIN" ]] || { warn "H713_STANDBY=1 without H713_CRUST_BIN: no standby without crust"; errors=1; }
 	fi
@@ -800,6 +834,13 @@ info "/usr/local/sbin/h713-mips-restart and h713-mode (h713-sleep-post starts th
 say "h713-keys, h713-osd"
 install -m 0755 "$H713_KEYS_SRC/h713-keys" "$TREE/usr/local/sbin/h713-keys"
 install -m 0644 "$H713_KEYS_SRC/h713-keys.service" "$TREE/etc/systemd/system/h713-keys.service"
+if [[ -n "$H713_BOARD" ]]; then
+	IRK=$(board_ir_keys) || die "boards/$H713_BOARD: IR_KEYS not usable (see above)"
+	if [[ -n "$IRK" ]]; then
+		set_ir_keys "$TREE" "$IRK"
+		info "udev: 71-h713-ir-keys.rules: $IRK (board $H713_BOARD)"
+	fi
+fi
 install -D -m 0644 "$H713_KEYS_SRC/70-h713-remote.rules" "$TREE/etc/udev/rules.d/70-h713-remote.rules"   # OK and Menu to codes a client gets
 ln -sfn ../h713-keys.service "$TREE/etc/systemd/system/multi-user.target.wants/h713-keys.service"
 [[ -f "$TREE/etc/h713/keys.conf" ]] || install -m 0644 "$H713_KEYS_SRC/keys.conf" "$TREE/etc/h713/keys.conf"
