@@ -132,18 +132,19 @@ static int num_after(const char *s, const char *tag, int def)
 	return p ? atoi(p + strlen(tag)) : def;
 }
 
+static bool features_known;			/* the hardware does not change: asked once (a Python start is 0.2 s on the board) */
+
 static void features(void)
 {
 	const char *argv[] = { "h713-features", "status", NULL };
-	static bool known;			/* the hardware does not change: asked once (a Python start is 0.2 s on the board) */
 	char *save = NULL, *line;
 
-	if (known)
+	if (features_known)
 		return;
 	have_accel = have_cam = have_motor = false;
 	if (run(argv, out, sizeof(out), 5000) != 0)
 		return;		/* unknown: the controls stay hidden, nothing is guessed */
-	known = true;
+	features_known = true;
 	for (line = strtok_r(out, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
 		const char *w = line + strcspn(line, " ");
 		bool there;
@@ -540,7 +541,8 @@ static void after_move_load(void)
 
 	conf_get(etc("keystone.conf"), "after_move", v, sizeof(v));
 	r_auto->val = strcmp(v, "off") != 0;
-	r_afterfocus->val = !strcmp(v, "keystone+focus");
+	if (r_afterfocus)			/* none on a board without the focus motor: the Focus area is not there */
+		r_afterfocus->val = !strcmp(v, "keystone+focus");
 }
 
 static void auto_apply(struct row *r, int dir)
@@ -1316,16 +1318,24 @@ void rows_init(void)
 	r = new_row(a, "Mute", R_SWITCH);
 	r->apply = mute_apply;
 
-	a = &areas[nareas++];
-	a->name = "Focus", a->icon = "focus", a->enter = focus_enter;
-	r = new_row(a, "Autofocus now", R_ACTION);
-	r->apply = autofocus_apply, r->more = true;
-	r_afterfocus = r = new_row(a, "Autofocus after a move", R_SWITCH);
-	r->apply = afterfocus_apply;
-	r->note = "Needs Auto keystone: it runs after the keystone has been corrected.";
-	r_focus = r = new_row(a, "Focus by hand", R_STEPPER);
-	r->apply = focus_by_hand;
-	snprintf(r->text, sizeof(r->text), "< >");
+	/*
+	 * All three rows of Focus need the motor (the autofocus also the camera): a board without one (its focus is a
+	 * hand wheel, say) would list an area with nothing in it. Asked now; when h713-features cannot say, the area stays and
+	 * focus_enter() hides its rows as before.
+	 */
+	features();
+	if (!features_known || have_motor) {
+		a = &areas[nareas++];
+		a->name = "Focus", a->icon = "focus", a->enter = focus_enter;
+		r = new_row(a, "Autofocus now", R_ACTION);
+		r->apply = autofocus_apply, r->more = true;
+		r_afterfocus = r = new_row(a, "Autofocus after a move", R_SWITCH);
+		r->apply = afterfocus_apply;
+		r->note = "Needs Auto keystone: it runs after the keystone has been corrected.";
+		r_focus = r = new_row(a, "Focus by hand", R_STEPPER);
+		r->apply = focus_by_hand;
+		snprintf(r->text, sizeof(r->text), "< >");
+	}
 
 	a = &areas[nareas++];
 	a->name = "Input", a->icon = "hdmi", a->enter = input_enter;
