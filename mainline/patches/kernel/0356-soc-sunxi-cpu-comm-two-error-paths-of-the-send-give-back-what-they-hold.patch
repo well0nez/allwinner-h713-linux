@@ -1,0 +1,99 @@
+From: well0nez <8986239+well0nez@users.noreply.github.com>
+Subject: [PATCH] soc: sunxi: cpu-comm: two error paths of the send give back what they hold
+
+Found while reading SendComm2CPUEx() for 0355. Both are old, and neither
+has been seen to happen.
+
+Step 13, "slot address mismatch": the function returned -EINVAL
+directly, with the sequence semaphore of step 5 still held. The next
+send then ran into the 100 ms "sem timeout, bypassing" of step 5. It
+now leaves through out_up_sem like every other error after step 5.
+
+Step 16, a failed copy_to_user() on the ioctl path: the code jumped to
+the label out_cleanup_wait, which cleaned up nothing, so the wait object
+allocated in step 14 stayed in the wait list. It is now released. The
+"sent" bit of the share sequence is left alone on this path: nothing was
+handed to SendCommLow() yet, so the bit is not this message's. For that
+the wait-object half of cpu_comm_send_take_back() (0355) becomes
+cpu_comm_send_release_wait(), and the empty label goes.
+
+As in 0355, the call slot taken in step 8 is not put back on either
+path.
+
+Built (cpu_comm_proto.o with W=1, no warnings). Not booted. Neither
+path was provoked on a device.
+---
+diff -ruN a/drivers/soc/sunxi/cpu_comm/cpu_comm_proto.c b/drivers/soc/sunxi/cpu_comm/cpu_comm_proto.c
+--- a/drivers/soc/sunxi/cpu_comm/cpu_comm_proto.c
++++ b/drivers/soc/sunxi/cpu_comm/cpu_comm_proto.c
+@@ -160,6 +160,18 @@
+ 	}
+ }
+ 
++/* Release the wait object of a call, if one was allocated */
++static void cpu_comm_send_release_wait(u8 direction, u32 dst_cpu, u32 *wait_ptr)
++{
++	if (direction == 0 && wait_ptr) {
++		u8 tmp_buf[WAIT_ENTRY_SIZE];
++
++		GetWaitbySessionId((void *)(getSeq(dst_cpu) + 40),
++				   *wait_ptr, tmp_buf);
++		ReleaseWaitComm(dst_cpu, (unsigned long)wait_ptr);
++	}
++}
++
+ /*
+  * A message that was not acknowledged, or that never left: take the "sent"
+  * bit and the wait object back. The call slot is not put back -- the
+@@ -172,14 +184,7 @@
+ 	/* Clear "sent" bit from share-seq status */
+ 	share_seq_w[8] &= ~MSG_FLAG_SENT;
+ 
+-	/* Release the wait object if we allocated one */
+-	if (direction == 0 && wait_ptr) {
+-		u8 tmp_buf[WAIT_ENTRY_SIZE];
+-
+-		GetWaitbySessionId((void *)(getSeq(dst_cpu) + 40),
+-				   *wait_ptr, tmp_buf);
+-		ReleaseWaitComm(dst_cpu, (unsigned long)wait_ptr);
+-	}
++	cpu_comm_send_release_wait(direction, dst_cpu, wait_ptr);
+ }
+ 
+ /* -- SendComm2CPUEx - Extended message send ------------------ */
+@@ -431,7 +436,8 @@
+ 	/* -- Step 13: verify slot address matches FIFO table -- */
+ 	if (call_slot != (share_seq_w + 104 * (u32)slot_idx + 360)) {
+ 		pr_err("cpu_comm: SendComm2CPUEx: slot address mismatch!\n");
+-		return -EINVAL;
++		ret = -EINVAL;
++		goto out_up_sem;
+ 	}
+ 
+ 	/* -- Step 14: direction from share_seq header byte [2] -- */
+@@ -521,8 +527,14 @@
+ 	/* -- Step 16: copy-back session_id so caller can find the wait object -- */
+ 	if (from_user) {
+ 		if (copy_to_user((void __user *)msg_ptr, call_slot, COMM_MSG_SIZE)) {
++			/*
++			 * Nothing was handed to SendCommLow yet, so the "sent"
++			 * bit at +8 is not this message's: only the wait
++			 * object of step 14 goes back.
++			 */
++			cpu_comm_send_release_wait(direction, dst_cpu, wait_ptr);
+ 			ret = -EFAULT;
+-			goto out_cleanup_wait;
++			goto out_up_sem;
+ 		}
+ 	} else if (direction == 0) {
+ 		/* Kernel path: write session_id AND resolved dst_cpu back so
+@@ -667,9 +679,6 @@
+ 			atomic_inc(&cpu_comm_newcall_pending_at_ack);
+ 	}
+ 
+-out_cleanup_wait:
+-	/* fall-through to sem release on error */
+-
+ out_up_sem:
+ 	cpu_comm_sem_up((void *)sem_ptr);
+ 	return ret;

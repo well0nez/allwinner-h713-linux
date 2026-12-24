@@ -766,7 +766,7 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       hinterher; braucht wohl einen Testhaken nur für den Lauf). Marco 16.11.: "Nicht jetzt". Nebenbefunde im selben Bericht §6:
       zwei Rückwege ohne `cpu_comm_sem_up()` ("count underflow", "slot index out of range").
 - [ ] 2.152 **cstengers Einwände gegen unseren Code** (sein Audit vom 14.11.2026; in unserer Antwort #4 vom 16.11. zugesagt: "All three
-      are on our list"; Befunde in `arbeit/cstenger-antworten-20261115/UEBERNAHME.md` §3 und §9; b) und c) sind gebaut, a), d), e) nicht):
+      are on our list"; Befunde in `arbeit/cstenger-antworten-20261115/UEBERNAHME.md` §3 und §9; b), c) und d) sind gebaut, a) und e) nicht):
       a) der Reset-Wächter pulst nach seinen 3 s trotzdem (`0298`, `0305` bis `0308`); heute hält nur die Konfiguration das von einem
       arbeitenden Kern fern (AV1-Knoten aus, Hantro nicht gebaut). Vorschlag: den cedrus-Job nach 3 s mit Fehler beenden;
       b) der Helfer aus `0312` verwirft die Fehler von `reset_control_reset` und `sunxi_mmc_init_host`: **`0353`** (16.11.2026,
@@ -776,7 +776,14 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       H713 (der zweite Eintrag mit `supports_hs400` ist v5p3x und fällt heraus): **`0354`** (derselbe Zweig): eigenes Feld
       `emmc_read_thld`, nur dort gesetzt, Verhalten unverändert. Gebaut, nicht gebootet;
       d) das `-EBUSY` aus `0014f` kommt beim Aufrufer nicht an (`SendComm2CPUEx()` und `SendAckLow()` werfen den Rückgabewert weg);
-      der Kopf von `0014f` sagt mehr, als der Code tut;
+      der Kopf von `0014f` sagt mehr, als der Code tut: **`0355`** (16.11.2026, Zweig `versuch/cpu-comm-ebusy`,
+      `arbeit/cpu-comm-ebusy-20261116/BERICHT.md`): `SendComm2CPUEx()` gibt den Fehler sofort zurück und räumt auf wie beim
+      ACK-Timeout, `SendAckLow()` nimmt sein "sent"-Bit zurück. Gebaut, nicht gebootet, eine volle FIFO nicht provoziert; der
+      Rufplatz kommt in diesem Fall nicht in den Vorrat zurück (wie beim ACK-Timeout). Dazu **`0356`** (Nebenbefund beim Lesen):
+      zwei alte Fehlerpfade derselben Funktion geben Semaphor und Warteobjekt zurück. Gebaut, nicht gebootet. Und **`0357`**
+      (17.11.2026, nach cstengers Antwort vom selben Tag): der Platz in der TX-FIFO wird unter einer Sperre geprüft, **bevor** die
+      Nachricht veröffentlicht wird, eine Ablehnung hinterlässt nichts (vorher: "sent" setzen, dann zählen, dann zurücknehmen).
+      Nicht übernommen: sein Warten auf Platz (bis 100 ms) und der behaltene Rufplatz. Gebaut, nicht gebootet;
       e) Reset-API unter Spinlock: bei uns schläft dort nichts, die API garantiert das aber nicht.
       Ebenfalls in #4 zugesagt: ein Patch gegen seinen Baum für die Interrupt-Korrektur (SPI 21 -> 46, Watchdog 46 -> 53), **falls er
       ihn will**.

@@ -446,4 +446,7 @@
 0352-soc-sunxi-cpu-comm-walk-the-return-list-through-cc-deref.patch
 0353-mmc-sunxi-the-re-initialisation-after-a-read-error-returns-its-errors.patch
 0354-mmc-sunxi-the-emmc-read-threshold-gets-its-own-config-field.patch
+0355-soc-sunxi-cpu-comm-a-send-that-did-not-go-out-reaches-the-caller.patch
+0356-soc-sunxi-cpu-comm-two-error-paths-of-the-send-give-back-what-they-hold.patch
+0357-soc-sunxi-cpu-comm-room-in-the-tx-fifo-is-settled-before-a-message-is-published.patch
 0358-arm64-dts-h713-hy300-2023-the-fw202312-unit-s-afbd-handoff-words.patch

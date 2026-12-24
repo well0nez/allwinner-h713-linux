@@ -8,7 +8,7 @@ Who made what, where it comes from, and what is deliberately absent.
 [cstenger/allwinner-h713-mainline](https://github.com/cstenger/allwinner-h713-mainline) at commit `8860991`. What of his tree
 is still in the working tree, and what is not, is told in "Left out on purpose" below; his kernel patches are the part
 that stayed. His commits up to `8860991` are still in this repository's git history. On top of them,
-`mainline/patches/kernel/series` carries 378 patches:
+`mainline/patches/kernel/series` carries 381 patches:
 
 | Origin | Patches | Note |
 |---|---|---|
@@ -36,6 +36,8 @@ that stayed. His commits up to `8860991` are still in this repository's git hist
 | well0nez | `0351` | the two S/PDIF nodes carry the stock trees' interrupt numbers (SPI 23 and 24 instead of 21 and 38), and the cpu_comm comment no longer calls SPI 21 "S/PDIF". The first number was noticed by cstenger in his review of 14.11.2026; comments in `0024a` and `0024d` still say it, as history |
 | well0nez | `0352` | the cpu_comm driver's return-list walk goes through `cc_deref()` for the next node, as cstenger's driver does at the same place; the difference was found while the two drivers were compared on 15.11.2026. One line, written here |
 | well0nez | `0353`, `0354` | two corrections to `0312` and `0313` after cstenger's audit of 14.11.2026: the re-initialisation after a read error returns the errors of its reset and of the host init, and the eMMC read threshold gets its own config field instead of a condition wider than what was measured. The observations are his, the code is own work; nothing taken from his tree. (`0352` is not in the series yet) |
+| well0nez | `0355`, `0356` | the error of a cpu_comm doorbell that did not go out (`0014f`: -EBUSY for a full TX FIFO) reaches the callers of `SendComm2CPUEx()` instead of ending in a two-second ACK timeout, and `SendAckLow()` takes its "sent" flag back; `0356` lets two older error paths of the same function release the sequence semaphore and the wait object. The observation behind `0355` is cstenger's (audit of 14.11.2026), the code of both is own work; nothing taken from his tree. (`0352` - `0354` are not in the series yet) |
+| well0nez | `0357` | the cpu_comm send settles the room for its doorbell word under a lock before it publishes the message, so a refusal leaves nothing to take back. The order is cstenger's: his review of 17.11.2026 named the fault in `0355`, and his tree does it in his `0208`. The code is own work with another interface (two functions instead of a callback); his wait for room and his kept call slot are not taken over. |
 | well0nez | `0358` | the device tree of the HY300 2023's second unit (issue #11, variant `fw202312`): `0350`'s tree with the AFBD handoff words its owner's serial log showed (18.11.2026). Own work; the values are his measurement. (`0352` - `0357` are on trial branches and not in the series yet) |
 
 cstenger says the same in his own `PROVENANCE.md` (in his repository at `8860991`): "the bulk of the H713 driver support … originates
