@@ -60,7 +60,7 @@ be held means no page: a page whose keys Kodi shares is worse than none.
 | Key | In the areas | In the rows | In a choice | Adjusting corners |
 |---|---|---|---|---|
 | Up / Down | change the area | change the row | change the option | move the corner |
-| Left / Right | (Right: into the rows) | slider and switch: change the value at once; a slider judged on the picture: the first press moves it and shrinks the page to its pill | | move the corner |
+| Left / Right | (Right: into the rows) | slider and switch: change the value at once; a slider judged on the picture: the first press moves it and shrinks the page to its pill; on any other row Left goes back to the areas | | move the corner |
 | OK | into the rows | switch: flip; choice: open its options; action: run it; corners: start; a slider judged on the picture: open its pill | take the option | next corner |
 | Back | close the page (exit 0: the launcher opens again) | back to the areas | cancel | done |
 
