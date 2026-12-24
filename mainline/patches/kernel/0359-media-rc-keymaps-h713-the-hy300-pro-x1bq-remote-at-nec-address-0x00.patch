@@ -1,0 +1,84 @@
+From: Calum Chisholm <900054+calumchisholm@users.noreply.github.com>
+Subject: media: rc: keymaps: h713 - the HY300 Pro X1BQ's remote at NEC address 0x00
+
+The remote that comes with the HY300 Pro X1BQ sends NEC address 0x00 like
+the HY300's, shares its mouse key (0x82) and its two focus keys (0x98,
+0x93), and uses other commands for the rest. None of its keys except those
+three was mapped, so on that unit the remote did nothing but the mouse and
+focus keys.
+
+Measured on 10.11.2026 from raw pulse timings on /dev/lirc0 (standard NEC
+frames: 9.1 ms leader, 4.5 ms space, 32 bits, command and its complement
+verified), two presses of each of the 16 keys; every key gave the same
+command twice:
+
+  power a8, star 88, double arrow 98, screen symbol 93, mouse 82,
+  up 95, down 9a, left 9b, right 99, OK 9e, back a4,
+  three lines 91, home 97, vol- 9c, mute d6, vol+ 8c
+
+The unit's own key layout (/oem/keylayout/customer_ir_ff00.kl, read from its
+eMMC dump) names them: 0x98 PRJ_MIRACAST (the double arrow), 0x93 PRJ_AIRPLAY
+(the screen symbol, Apple's AirPlay icon), 0x88 PRJ_CUSTOMER1 (the star), 0x91
+SETTINGS, 0x9e DPAD_CENTER, and two factory-test codes, 0x47 PRJ_PIC_TEST and
+0x09 PRJ_FACTORY_TEST, which are not mapped here. The HY300's table, which
+shares these scancodes, calls 0x98 and 0x93 PRJ_FOCUS_UP and PRJ_FOCUS_DN.
+
+The 13 that were not mapped are added to the table. None collides with
+the HY310's (address 0x02) or the HY300's (address 0x00) codes. OK is
+KEY_OK and the three-lines key KEY_MENU like the other remotes (the udev
+rule turns them into KEY_ENTER and KEY_COMPOSE, with the two scancodes
+added in the same series); the star key is KEY_ESC, which is the key Kodi
+leaves a text screen with in one press.
+
+The Miracast (0x98) and AirPlay (0x93) keys keep KEY_F4 and KEY_F5, the focus
+keys, so a board that has a focus motor is unchanged; on the X1BQ the focus is
+manual and a board configuration may map them to other keys.
+
+The receiver loses a mark in about one frame in eight on this unit: such a
+frame is rejected, and a single lost repeat frame ends a held key. That is
+the receiver, not the table.
+
+---
+ drivers/media/rc/keymaps/rc-h713-fd02.c | 22 ++++++++++++++++++++++
+ 1 file changed, 22 insertions(+)
+
+diff --git a/drivers/media/rc/keymaps/rc-h713-fd02.c b/drivers/media/rc/keymaps/rc-h713-fd02.c
+--- a/drivers/media/rc/keymaps/rc-h713-fd02.c
++++ b/drivers/media/rc/keymaps/rc-h713-fd02.c
+@@ -27,6 +27,14 @@
+  * map stays, for the device trees and the tools that load it by name.
+  * Address 0x00 is shared by many cheap remotes: any of them that reaches
+  * the receiver may press a key here.
++ *
++ * The X1BQ unit's remote has the same address, the same mouse key (0x82) and
++ * the same two focus keys (0x98 and 0x93), and a different table for the rest:
++ * 13 further commands, read from raw pulse timings on 10.11.2026 (a key
++ * always gave the same command) and named by the unit's own key layout:
++ * 0x98 is its Miracast key, 0x93 its AirPlay key; the star key (0x88,
++ * PRJ_CUSTOMER1) sends KEY_ESC, the one key Kodi leaves a text screen with.
++ * None of the 13 collides with the 15 above.
+  */
+ 
+ #include <linux/module.h>
+@@ -66,6 +74,21 @@
+ 	{ 0x0082, KEY_F6 },		/* MOUSE */
+ 	{ 0x0098, KEY_F4 },		/* PRJ_FOCUS_UP: the double arrow */
+ 	{ 0x0093, KEY_F5 },		/* PRJ_FOCUS_DN: the screen key */
++
++	/* the HY300 Pro X1BQ's remote, NEC address 0x00 as well, other commands */
++	{ 0x00a8, KEY_POWER },
++	{ 0x0088, KEY_ESC },		/* the star key */
++	{ 0x00d6, KEY_MUTE },
++	{ 0x008c, KEY_VOLUMEUP },
++	{ 0x009c, KEY_VOLUMEDOWN },
++	{ 0x0095, KEY_UP },
++	{ 0x009a, KEY_DOWN },
++	{ 0x009b, KEY_LEFT },
++	{ 0x0099, KEY_RIGHT },
++	{ 0x009e, KEY_OK },
++	{ 0x00a4, KEY_BACK },
++	{ 0x0091, KEY_MENU },		/* the three lines */
++	{ 0x0097, KEY_HOMEPAGE },
+ };
+ 
+ static struct rc_map_list h713_fd02_map = {

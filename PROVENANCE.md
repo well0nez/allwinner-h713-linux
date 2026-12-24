@@ -8,7 +8,7 @@ Who made what, where it comes from, and what is deliberately absent.
 [cstenger/allwinner-h713-mainline](https://github.com/cstenger/allwinner-h713-mainline) at commit `8860991`. What of his tree
 is still in the working tree, and what is not, is told in "Left out on purpose" below; his kernel patches are the part
 that stayed. His commits up to `8860991` are still in this repository's git history. On top of them,
-`mainline/patches/kernel/series` carries 381 patches:
+`mainline/patches/kernel/series` carries 382 patches:
 
 | Origin | Patches | Note |
 |---|---|---|
@@ -39,6 +39,7 @@ that stayed. His commits up to `8860991` are still in this repository's git hist
 | well0nez | `0355`, `0356` | the error of a cpu_comm doorbell that did not go out (`0014f`: -EBUSY for a full TX FIFO) reaches the callers of `SendComm2CPUEx()` instead of ending in a two-second ACK timeout, and `SendAckLow()` takes its "sent" flag back; `0356` lets two older error paths of the same function release the sequence semaphore and the wait object. The observation behind `0355` is cstenger's (audit of 14.11.2026), the code of both is own work; nothing taken from his tree. |
 | well0nez | `0357` | the cpu_comm send settles the room for its doorbell word under a lock before it publishes the message, so a refusal leaves nothing to take back. The order is cstenger's: his review of 17.11.2026 named the fault in `0355`, and his tree does it in his `0208`. The code is own work with another interface (two functions instead of a callback); his wait for room and his kept call slot are not taken over. |
 | well0nez | `0358` | the device tree of the HY300 2023's second unit (issue #11, variant `fw202312`): `0350`'s tree with the AFBD handoff words its owner's serial log showed (18.11.2026). Own work; the values are his measurement. |
+| Calum Chisholm (GitHub `calumchisholm`), pull request #17 | `0359` | the IR table of the HY300 Pro X1BQ's remote: 13 further commands at NEC address 0x00, read by him from raw pulse timings on his unit (10.11.2026). His patch, his `From:`; it came as `0352` and carries the next free number here. Not measured by us |
 
 cstenger says the same in his own `PROVENANCE.md` (in his repository at `8860991`): "the bulk of the H713 driver support … originates
 from well0nez". The direction of the debt runs both ways - his arm64 work is what made the 6.18 line

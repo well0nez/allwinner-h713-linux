@@ -450,3 +450,4 @@
 0356-soc-sunxi-cpu-comm-two-error-paths-of-the-send-give-back-what-they-hold.patch
 0357-soc-sunxi-cpu-comm-room-in-the-tx-fifo-is-settled-before-a-message-is-published.patch
 0358-arm64-dts-h713-hy300-2023-the-fw202312-unit-s-afbd-handoff-words.patch
+0359-media-rc-keymaps-h713-the-hy300-pro-x1bq-remote-at-nec-address-0x00.patch
