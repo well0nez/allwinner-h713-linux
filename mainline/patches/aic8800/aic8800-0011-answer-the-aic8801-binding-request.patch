@@ -1,0 +1,196 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: h713 <h713@local>
+Date: Fri, 25 Dec 2026 18:00:00 +0000
+Subject: [PATCH] aic8800: answer the AIC8801 firmware's binding request
+
+On the AIC8801 the first MM message after the firmware start timed out, and
+nothing worked after it:
+
+    cmd timed-out
+    cmd: 123-MM_SET_STACK_START_REQ - reqcfm(124-MM_SET_STACK_START_CFM)
+    cmd queue crashed
+
+wlan0 appeared, but the firmware version was empty and a scan found nothing.
+
+The firmware was running. When it starts it sends DBG_BINDING_IND with 16
+bytes, and it wants DBG_BINDING_REQ with 16 bytes calculated from them. If
+MM_SET_STACK_START_REQ comes before that, it does not confirm it and stops.
+This driver has the three message numbers in its enum and nothing that uses
+them, so the request was dropped without a line in the log.
+
+Found by analysing the stock driver of the HY300 T08 (release 20231222), which
+answers the request between DBG_START_APP_REQ and the hand-over to
+aic8800_fdrv, and by reading how the firmware handles the messages. The code
+here is written anew from that description. The calculation is SHA-256 over
+four bytes and a few bitwise steps; no key is involved. The first half of it
+is checked against the request itself, so an unknown form ends with an error
+instead of a wrong answer.
+
+A firmware that asks for nothing costs 100 ms and goes on as before. The
+other chips do not get here: both the receiving side and the call are behind
+PRODUCT_ID_AIC8801.
+
+---
+ aic8800_bsp/aic_bsp_driver.c | 125 +++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 125 insertions(+)
+diff --git a/aic8800_bsp/aic_bsp_driver.c b/aic8800_bsp/aic_bsp_driver.c
+index 048152b..10b01f7 100644
+--- a/aic8800_bsp/aic_bsp_driver.c
++++ b/aic8800_bsp/aic_bsp_driver.c
+@@ -25,6 +25,7 @@
+ #include "aicsdio.h"
+ #include "aic_bsp_driver.h"
+ #include "md5.h"
++#include <crypto/sha2.h>
+ #include "aic8800dc_compat.h"
+ #include "aic8800d80_compat.h"
+ #include "aic8800d80n_compat.h"
+@@ -464,6 +465,121 @@ int rwnx_send_dbg_start_app_req(struct aic_sdio_dev *sdiodev, u32 boot_addr, u32
+ 	return rwnx_send_msg(sdiodev, start_app_req, 1, DBG_START_APP_CFM, start_app_cfm);
+ }
+ 
++/*
++ * The AIC8801's firmware sends DBG_BINDING_IND with 16 bytes when it starts and
++ * wants DBG_BINDING_REQ with the 16 bytes that belong to them. If
++ * MM_SET_STACK_START_REQ comes first, it does not confirm it and stops.
++ */
++#define AIC8801_BINDING_LEN		16
++#define AIC8801_BINDING_TIMEOUT_MS	100
++
++static u8 aic8801_binding_ind[AIC8801_BINDING_LEN];
++static DECLARE_COMPLETION(aic8801_binding_done);
++
++static void aic8801_rx_binding_ind(const struct ipc_e2a_msg *msg)
++{
++	if (msg->param_len < AIC8801_BINDING_LEN) {
++		AICWFDBG(LOGERROR, "%s: length %u\n", __func__, msg->param_len);
++		return;
++	}
++	memcpy(aic8801_binding_ind, msg->param, AIC8801_BINDING_LEN);
++	complete(&aic8801_binding_done);
++}
++
++/* bitwise: b[0] ? b[1] : b[2] */
++static u8 aic8801_binding_choose(const u8 *b)
++{
++	return (b[0] & b[1]) | (~b[0] & b[2]);
++}
++
++/* bitwise: the majority of the three */
++static u8 aic8801_binding_majority(const u8 *b)
++{
++	return (b[0] & b[1]) | (b[0] & b[2]) | (b[1] & b[2]);
++}
++
++/* the SHA-256 of the seed, one byte of the seed after every eight of it */
++static void aic8801_binding_mix(const u8 seed[4], u8 mix[36])
++{
++	u8 hash[SHA256_DIGEST_SIZE];
++	int i;
++
++	sha256(seed, 4, hash);
++	for (i = 0; i < 4; i++) {
++		memcpy(mix + 9 * i, hash + 8 * i, 8);
++		mix[9 * i + 8] = seed[i];
++	}
++}
++
++/* the 16 bytes that stand for a seed on the wire, in both directions */
++static void aic8801_binding_expand(const u8 seed[4], u8 out[AIC8801_BINDING_LEN])
++{
++	u8 mix[36];
++	int i;
++
++	aic8801_binding_mix(seed, mix);
++	for (i = 0; i < 12; i++)
++		out[i] = aic8801_binding_choose(mix + 3 * i);
++	for (i = 0; i < 4; i++)
++		out[12 + i] = seed[i] ^ aic8801_binding_majority(out + 3 * i);
++}
++
++static int aic8801_binding_answer(const u8 ind[AIC8801_BINDING_LEN], u8 out[AIC8801_BINDING_LEN])
++{
++	u8 seed[4], next[4], mix[36], tmp[12];
++	int i;
++
++	for (i = 0; i < 4; i++)
++		seed[i] = ind[12 + i] ^ aic8801_binding_majority(ind + 3 * i);
++	aic8801_binding_expand(seed, out);
++	if (memcmp(out, ind, AIC8801_BINDING_LEN))
++		return -EBADMSG;
++
++	aic8801_binding_mix(seed, mix);
++	for (i = 0; i < 12; i++)
++		tmp[i] = aic8801_binding_majority(mix + 3 * i);
++	for (i = 0; i < 4; i++)
++		next[i] = aic8801_binding_choose(tmp + 3 * i);
++	aic8801_binding_expand(next, out);
++	return 0;
++}
++
++static int aic8801_binding(struct aic_sdio_dev *sdiodev)
++{
++	/* rwnx_send_msg() copies as much as the confirmation carries */
++	u32 cfm[IPC_E2A_MSG_PARAM_SIZE] = { 0 };
++	u8 answer[AIC8801_BINDING_LEN];
++	void *req;
++	int ret;
++
++	if (!wait_for_completion_timeout(&aic8801_binding_done,
++					 msecs_to_jiffies(AIC8801_BINDING_TIMEOUT_MS))) {
++		AICWFDBG(LOGINFO, "%s: the firmware asks for none\n", __func__);
++		return 0;
++	}
++
++	ret = aic8801_binding_answer(aic8801_binding_ind, answer);
++	if (ret) {
++		AICWFDBG(LOGERROR, "%s: unknown request\n", __func__);
++		return ret;
++	}
++
++	req = rwnx_msg_zalloc(DBG_BINDING_REQ, TASK_DBG, DRV_TASK_ID, AIC8801_BINDING_LEN);
++	if (!req)
++		return -ENOMEM;
++	memcpy(req, answer, AIC8801_BINDING_LEN);
++
++	ret = rwnx_send_msg(sdiodev, req, 1, DBG_BINDING_CFM, cfm);
++	if (ret)
++		return ret;
++	if (cfm[0] & 0xff) {
++		AICWFDBG(LOGERROR, "%s: the firmware refused the answer\n", __func__);
++		return -EACCES;
++	}
++	AICWFDBG(LOGINFO, "%s: done\n", __func__);
++	return 0;
++}
++
+ static msg_cb_fct dbg_hdlrs[MSG_I(DBG_MAX)] = {
+ };
+ 
+@@ -473,6 +589,9 @@ static msg_cb_fct *msg_hdlrs[] = {
+ 
+ void rwnx_rx_handle_msg(struct aic_sdio_dev *sdiodev, struct ipc_e2a_msg *msg)
+ {
++	if (sdiodev->chipid == PRODUCT_ID_AIC8801 && msg->id == DBG_BINDING_IND)
++		aic8801_rx_binding_ind(msg);
++
+ 	sdiodev->cmd_mgr.msgind(&sdiodev->cmd_mgr, msg,
+ 							msg_hdlrs[MSG_T(msg->id)][MSG_I(msg->id)]);
+ }
+@@ -1928,10 +2047,16 @@ int aicwifi_init(struct aic_sdio_dev *sdiodev)
+ 			return -1;
+ 		}
+ 
++		reinit_completion(&aic8801_binding_done);
+ 		if (aicwifi_start_from_bootrom(sdiodev)) {
+ 			printk("wifi start fail\n");
+ 			return -1;
+ 		}
++
++		if (aic8801_binding(sdiodev)) {
++			printk("aic8801 binding fail\n");
++			return -1;
++		}
+     }else if (sdiodev->chipid == PRODUCT_ID_AIC8800DC || sdiodev->chipid == PRODUCT_ID_AIC8800DW){
+ 		printk("############ aicwifi_init begin \n");
+ 
