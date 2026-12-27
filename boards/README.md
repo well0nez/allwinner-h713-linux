@@ -6,9 +6,6 @@ devices lives here, in one directory per board; everything else in the tree is s
 A board directory is **description, not permission**. Having a directory here means we have written
 down what we know about that board. It does not mean anyone has ever booted it.
 
-
-Related owner report for the Heelly HY320 Mini with PCB `TA033_V1.7_38F4`: [board identification and recovery](../docs/board-reports/heelly-ta033-v1.7-38f4.md).
-
 ## Which directory is my projector?
 
 **Looking for your own projector?** Find it in the *Sold as* column, not in the board id - the
@@ -17,6 +14,7 @@ for instance, lives under `hy200-qz713df-a1`.
 
 | Board id | Sold as | DRAM | Panel | State |
 |---|---|---|---|---|
+| [`ta033-v1.7-38f4`](ta033-v1.7-38f4/) | Heelly HY320 Mini | DDR3, 636 MHz reported over UART | 1280×720 (0x34) | profile only |
 | [`hy310`](hy310/) | MagCubic HY310 | DDR3 792 MHz | 1920×1080 dual (0x30) | **verified** |
 | [`hy300-pro`](hy300-pro/) | MagCubic HY300 Pro (2024) | DDR3 636 MHz | 1280×720 (0x34) | in test (`test11`, 22.10.2026; the owner's report outstanding) |
 | [`hy200-qz713df-a1`](hy200-qz713df-a1/) | HY300PRO-G-EU · "HY300 Pro+" (2025) · cstenger's bench board | DDR3 792 / 624 MHz | 1280×720 (0x34) | **verified** for both firmwares: `projector05061226` (HY300PRO-G-EU, 11.10.2026; a release image since `v0.97-beta`) and `projector09220931` ("HY300 Pro+" 2025, its owner's own build, issue #4, 30.10.2026) |
