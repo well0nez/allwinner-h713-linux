@@ -4,15 +4,15 @@ The retail name on this unit is Magcubic HY320 LCD Projector. The board photogra
 
 ## Specimen
 
-| Item | Observation |
-|---|---|
-| PCB marking | `HY350_QZ713_V2` |
-| SoC | Allwinner H713, visible on the package. FEL reported `soc=00001860`. |
-| RAM | 1 GiB class DDR3. The RAM image reported about 924 MiB to Linux. The photos show four packages. The visible markings are consistent with Samsung `K4B2G0846C-HYH9`. |
-| Storage | Package marking consistent with Samsung `KLM8G1GEND-B031`, 8 GB class eMMC. Linux did not complete enumeration, so the part number and CID were not confirmed by software. |
-| LCD flex | `FPC-FJ035FHD01-V3_A`, marked HXY. A 1920 × 1080 panel is plausible. Native resolution, panel selector and stable image output still need device confirmation. |
-| Wireless module | Cdtech, reported marking `20800D4-00(htc)`. Runtime logs identify the AIC8800D80 U02 over SDIO, with functions `c8a1:0082` and `c8a1:0182`. |
-| Serial | The UART connection was unavailable on the tested unit due to damaged pads. The working access paths were USB and Wi-Fi. |
+| Item | Observation | Source |
+|---|---|---|
+| PCB marking | `HY350_QZ713_V2` | PCB silkscreen in the owner photographs |
+| SoC | Allwinner H713, visible on the package. FEL reported `soc=00001860`. | Package marking and ROM FEL version output |
+| RAM | 1 GiB class DDR3. The RAM image reported about 924 MiB to Linux. The photos show four packages. The visible markings are consistent with Samsung `K4B2G0846C-HYH9`. | Package photographs and Linux RAM-boot diagnostics |
+| Storage | Package marking consistent with Samsung `KLM8G1GEND-B031`, 8 GB class eMMC. Linux did not complete enumeration, so the part number and CID were not confirmed by software. | Package photograph and the Linux eMMC initialization result |
+| LCD flex | `FPC-FJ035FHD01-V3_A`, marked HXY. A 1920 × 1080 panel is plausible. Native resolution, panel selector and stable image output still need device confirmation. | Flex marking and owner photographs |
+| Wireless module | Cdtech, reported marking `20800D4-00(htc)`. Runtime logs identify the AIC8800D80 U02 over SDIO, with functions `c8a1:0082` and `c8a1:0182`. | Module label, SDIO enumeration and Linux driver log |
+| Serial | The UART connection was unavailable on the tested unit due to damaged pads. The working access paths were USB and Wi-Fi. | Owner inspection and the working RAM diagnostic connections |
 
 Early RAM diagnostics used a HY200-derived device tree. A later RAM boot used the project's HY320 base with local changes. Upstream's HY350 profile gives a candidate starting point for the display and DRAM, pending confirmation on this retail specimen. [HY350 profile](https://github.com/well0nez/allwinner-h713-linux/tree/main/boards/hy350) · [HY320 profile](https://github.com/well0nez/allwinner-h713-linux/tree/main/boards/hy320)
 
@@ -44,7 +44,13 @@ mmc0: Card stuck being busy! __mmc_poll_for_busy
 mmc0: Failed to initialize a non-removable card
 ```
 
-The conservative RAM trial changed the active `mmc2-pins` group and `mmc@4022000` node as shown below. The same initialization failure returned. The 400 kHz value is the configured maximum for the trial. A U-Boot trial also failed to reach readiness. The complete CMD1 request/response trace and physical VCC, VCCQ and reset measurements are still missing. The evidence leaves both power or configuration faults and media faults open.
+The saved Linux 6.18.38 logs come from separate runs. Use the controller address to identify the device. The `400000` rate in the baseline `4021000.mmc` messages is for the SDIO radio.
+
+| Run | Evidence | eMMC result |
+|---|---|---|
+| Baseline Debian RAM boot with a HY200-derived Device Tree | Kernel log beginning at the first `sunxi-mmc` entry (`0.901484` s) | `4022000.mmc` initialized at `0.920123` s. `mmc0` reported busy at `1.962786` s and failed at `1.983548` s. The separate SDIO card enumerated. |
+| Legacy RAM boot with the Device Tree changes below | Saved configuration diff and kernel excerpt | `4022000.mmc` initialized at `0.947181` s. `mmc0` reported busy at `2.096314` s and failed at `2.103261` s. The one-bit width and 400 kHz limit come from the Device Tree. The actual eMMC bus rate was not measured. |
+| Cold-start RAM diagnostic and reprobe | Saved USB diagnostic excerpt | The initial `mmc0` timeout occurred at `2.069386` s. A later reprobe hit a PC0 pin claim conflict. The PC0 message therefore belongs to the reprobe, after the initial timeout. |
 
 ```diff
  mmc2-pins {
@@ -67,7 +73,7 @@ The conservative RAM trial changed the active `mmc2-pins` group and `mmc@4022000
  };
 ```
 
-Keep the eMMC unchanged until a reliable identification and read path is available. If enumeration succeeds, first collect the CID and make a verified user-area backup. Capture the full pre-write layout before designing a persistent bootloader installation for this board. A layout from a different H713 projector is unsuitable as a substitute.
+The U-Boot attempts did not produce an eMMC read path. The unit's UART pads are damaged, and the saved USB diagnostics contain no command responses. There is no captured `mmc dev 1; mmc info` output from the upstream fork. The archived HY320 service package is a downloaded image and provides no evidence that the unit's original firmware boots. The confirmed working boot used FEL to load Debian into RAM.
 
 ## Pendrive, video and wireless follow-up
 
@@ -75,4 +81,11 @@ Keep the eMMC unchanged until a reliable identification and read path is availab
 - With the matching modules included in RAM, a trial exposed Cedrus as `/dev/video0` and Panfrost as `/dev/dri/renderD128`. AFBD reported that the display was not running. The tests did not establish a working acceleration pipeline to the physical panel, with or without the module blacklist.
 - The Wi-Fi driver advertised P2P client, group owner and device modes. A Smart View session and concurrent LAN/P2P operation still need testing on this specimen.
 
-This report extends the record for retail-labeled HY320 variants and links the relevant board profile. It is not a request to mark the upstream HY350 configuration as fully verified. [HY320 board investigation #5](https://github.com/well0nez/allwinner-h713-linux/issues/5) · [HY320 board investigation #25](https://github.com/well0nez/allwinner-h713-linux/issues/25)
+## What we do not know
+
+- Whether this retail specimen matches the stock firmware used to define the upstream HY350 profile. The eMMC CID, a readable user-area dump and an offline `h713-install identify` result are still missing.
+- Whether the original firmware on this unit still boots from eMMC. The Linux logs establish an initialization failure. They leave the cause open.
+- Where eMMC initialization first fails in U-Boot. A diagnostic RAM build that records `version`, `mmc list`, `mmc dev 1` and `mmc info` over a working capture path would distinguish a reproduced U-Boot failure from the missing transcript.
+- Whether the installed panel runs at 1920 × 1080 with the upstream HY350 timings. No working image on the physical panel was verified here.
+
+If eMMC enumeration succeeds, record the CID and take a verified user-area backup before attempting any persistent installation. The dedicated HY350 profile remains profile-only. [HY320 board investigation #5](https://github.com/well0nez/allwinner-h713-linux/issues/5) · [HY320 board investigation #25](https://github.com/well0nez/allwinner-h713-linux/issues/25)
