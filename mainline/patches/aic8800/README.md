@@ -32,6 +32,7 @@ that any other one that stops applying still stops the build.
 | `0008` | the association messages go through `aicwf_dbg_level` (cstenger's `0007`) |
 | `0009` | the `rc_stat` queue is drained completely instead of one entry per run, and two arrays sized for 32 stations, while indexes up to 36 are accepted, are sized for 36 (the broadcast and multicast pseudo-stations wrote past their end); his `0008` |
 | `0010` | the debugfs unregistration in AP mode is really compiled (his `0009`; the switch `CONFIG_DEBUG_FS_AIC` it waited for exists nowhere) |
+| `0011` | the AIC8801's firmware asks for a binding answer when it starts and stops at `MM_SET_STACK_START_REQ` without it; the driver gives the answer (issue #7). Only for `PRODUCT_ID_AIC8801` |
 
 There is no `0005`.
 

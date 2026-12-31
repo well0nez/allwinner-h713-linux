@@ -41,11 +41,11 @@ from well0nez". The direction of the debt runs both ways - his arm64 work is wha
 possible here - which is why his kernel patches stay in the series with their `From:` lines, byte for byte where the table says so.
 The follow-ups marked as pull-request candidates in `doku/116` are meant to go back to him.
 
-The Wi-Fi driver is a second series, `mainline/patches/aic8800/`: nine patches on Radxa's `aic8800` tree
+The Wi-Fi driver is a second series, `mainline/patches/aic8800/`: ten patches on Radxa's `aic8800` tree
 (commit `df4c783b`, vendor release `2026_0123`). `0008` - `0010` are cstenger's `0007` - `0009` from the same
 branch, renumbered and byte-identical but for the phantom `CONFIG_DEBUG_FS_AIC` that `0010` compiles in and,
-since 21.10.2026, two MAC addresses in the commit texts of `0008` and `0010` masked as `xx:xx:xx:xx:xx:xx`; the
-rest is ours. That directory's README names each patch and its origin.
+since 21.10.2026, two MAC addresses in the commit texts of `0008` and `0010` masked as `xx:xx:xx:xx:xx:xx`; `0011`
+comes from the owner of the HY300 T08 of issue #7; the rest is ours. That directory's README names each patch and its origin.
 
 ## Firmware components
 
