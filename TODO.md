@@ -761,7 +761,7 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       nächsten Knoten in `GetReturnbySessionId()` nahm seit `0014a` das rohe 32-Bit-Ref; gefunden beim Abgleich mit cstengers Treiber
       (K1). Aus dem Code gelesen, nicht gemessen: liegt ein fremder Eintrag vorn (etwa ein RETURN nach den 500 ms Wartezeit), folgt
       eine falsche Zeile "corrupt list MIPS-VA" oder, mit der eigenen Rückgabe dahinter, ein Lesen über die physische Adresse mit
-      gehaltenem Semaphor. Behoben im Zweig `versuch/cpu-comm-k1` `0dd4bec4`: gebaut, Tor grün, **nicht gebootet, nicht in `main`**
+      gehaltenem Semaphor. Behoben im Zweig `versuch/cpu-comm-k1` `0dd4bec4`: gebaut, Tor grün, gebootet am HY310 (31.12.2026, ohne Befund; siehe 2.155)
       (`arbeit/cpu-comm-k1-20261116/BERICHT.md`). Offen: Gerätelauf am HY310 (einen Aufruf in den Timeout laufen lassen, 20 normale
       hinterher; braucht wohl einen Testhaken nur für den Lauf). Marco 16.11.: "Nicht jetzt". Nebenbefunde im selben Bericht §6:
       zwei Rückwege ohne `cpu_comm_sem_up()` ("count underflow", "slot index out of range").
@@ -771,19 +771,19 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       arbeitenden Kern fern (AV1-Knoten aus, Hantro nicht gebaut). Vorschlag: den cedrus-Job nach 3 s mit Fehler beenden;
       b) der Helfer aus `0312` verwirft die Fehler von `reset_control_reset` und `sunxi_mmc_init_host`: **`0353`** (16.11.2026,
       Zweig `versuch/mmc-0312-0313`, `arbeit/mmc-0312-0313-20261116/BERICHT.md`): der Helfer gibt den Fehler zurück, der Aufrufer
-      meldet ihn und legt ihn in `host->ferror`. Gebaut, nicht gebootet, der Fehlerpfad nicht ausgelöst;
+      meldet ihn und legt ihn in `host->ferror`. Gebaut, gebootet am HY310 (31.12.2026, ohne Befund; siehe 2.155), der Fehlerpfad nicht ausgelöst;
       c) die Bedingung aus `0313` trifft jeden Nicht-v5p3x-Host mit `supports_hs400`; heute ist das ein Eintrag, der eMMC-Host des
       H713 (der zweite Eintrag mit `supports_hs400` ist v5p3x und fällt heraus): **`0354`** (derselbe Zweig): eigenes Feld
-      `emmc_read_thld`, nur dort gesetzt, Verhalten unverändert. Gebaut, nicht gebootet;
+      `emmc_read_thld`, nur dort gesetzt, Verhalten unverändert. Gebaut, gebootet am HY310 (31.12.2026, ohne Befund; siehe 2.155);
       d) das `-EBUSY` aus `0014f` kommt beim Aufrufer nicht an (`SendComm2CPUEx()` und `SendAckLow()` werfen den Rückgabewert weg);
       der Kopf von `0014f` sagt mehr, als der Code tut: **`0355`** (16.11.2026, Zweig `versuch/cpu-comm-ebusy`,
       `arbeit/cpu-comm-ebusy-20261116/BERICHT.md`): `SendComm2CPUEx()` gibt den Fehler sofort zurück und räumt auf wie beim
-      ACK-Timeout, `SendAckLow()` nimmt sein "sent"-Bit zurück. Gebaut, nicht gebootet, eine volle FIFO nicht provoziert; der
+      ACK-Timeout, `SendAckLow()` nimmt sein "sent"-Bit zurück. Gebaut, gebootet am HY310 (31.12.2026, ohne Befund; siehe 2.155), eine volle FIFO nicht provoziert; der
       Rufplatz kommt in diesem Fall nicht in den Vorrat zurück (wie beim ACK-Timeout). Dazu **`0356`** (Nebenbefund beim Lesen):
-      zwei alte Fehlerpfade derselben Funktion geben Semaphor und Warteobjekt zurück. Gebaut, nicht gebootet. Und **`0357`**
+      zwei alte Fehlerpfade derselben Funktion geben Semaphor und Warteobjekt zurück. Gebaut, gebootet am HY310 (31.12.2026, ohne Befund; siehe 2.155). Und **`0357`**
       (17.11.2026, nach cstengers Antwort vom selben Tag): der Platz in der TX-FIFO wird unter einer Sperre geprüft, **bevor** die
       Nachricht veröffentlicht wird, eine Ablehnung hinterlässt nichts (vorher: "sent" setzen, dann zählen, dann zurücknehmen).
-      Nicht übernommen: sein Warten auf Platz (bis 100 ms) und der behaltene Rufplatz. Gebaut, nicht gebootet;
+      Nicht übernommen: sein Warten auf Platz (bis 100 ms) und der behaltene Rufplatz. Gebaut, gebootet am HY310 (31.12.2026, ohne Befund; siehe 2.155);
       e) Reset-API unter Spinlock: bei uns schläft dort nichts, die API garantiert das aber nicht.
       Ebenfalls in #4 zugesagt: ein Patch gegen seinen Baum für die Interrupt-Korrektur (SPI 21 -> 46, Watchdog 46 -> 53), **falls er
       ihn will**.
@@ -804,6 +804,14 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       `0320`: `osc32k` meldet 32768 Hz, sobald die RTC am Quarz läuft (abgeleitet, erst an einem Verbraucher messen); U-Boot-Fork:
       die Kconfig-Hilfe von `H713_POWERON_LIGHT_FAN` sagt "Bench board only", gesetzt ist die Option in neun defconfigs; Kopf von
       `0078a` deutsch und mit zwei `re/`-Pfaden (veröffentlichter Text, nur auf Marcos Wort).
+- [ ] 2.155 **Testtag HY310, 31.12.2026: `0352` bis `0357`, `0359`, die WLAN-Korrektur `0011` (PR 31) und die Oberflächenänderungen in einem Abbild.**
+      Gemessen: 2200 RPCs über cpu_comm ohne Fehler, eMMC HS400 mit 200 MiB identisch zurückgelesen, 150 von 150 Pings unter Last,
+      Installation über den eigenen Aufbau mit Übernahme der Einstellungen, Kodi (H.264/HEVC über VA-API), HDMI mit Kabelwechsel im Betrieb,
+      Infrarot-Fernbedienung, kurzer Druck auf Power mit sauberem Ausschalten und Neustart. **Nicht gemessen:** volle TX-FIFO und der
+      Timeout-Fall aus `0352` (beide brauchen einen Testhaken), Neuaufbau der eMMC nach einem Lesefehler (`0353`), `0359` (kein X1BQ hier),
+      die Bluetooth-Fernbedienung, Abbruch des Countdowns mit Zurück, langer Druck auf Power.
+      Offen, klein: startet ein Programm, bevor je eine HDMI-Quelle da war, meldet der Treiber "converter: still on bypass ... the picture is
+      green" (nachgestellt); die später gesteckte Quelle hat richtige Farben. Ohne Signal soll die Meldung schweigen oder das sagen.
 
 ## 3 Geparkt — mit Wiedereinstiegsbedingung
 
