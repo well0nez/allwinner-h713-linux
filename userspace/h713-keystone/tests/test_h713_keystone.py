@@ -579,6 +579,40 @@ class Commands(unittest.TestCase):
         self.assertIn("after_move = off: nothing applied", out)
         self.assertNotIn("ok apply", out)
 
+    def _knock(self, back_to, seconds=4.0):
+        """rest, a knock (one other pose, shorter than settle_seconds), then still in the pose `back_to` (raw x y z)"""
+        with open(os.path.join(self.dir, "keystone.conf"), "w") as fh:
+            fh.write("after_move = keystone\naverage_samples = 1\nmove_degrees = 3\nsettle_seconds = 1.0\n")
+
+        def write(pose):
+            for axis, value in zip("xyz", pose):
+                self.iio.write("iio:device2/in_accel_%s_raw" % axis, str(value))
+        write((26, 172, 1068))
+        self.assertEqual(self.run_tool("reference")[0], 0)
+
+        def knock():
+            time.sleep(0.4)
+            write(POSES[1][1:4])
+            time.sleep(0.7)
+            write(back_to)
+        threading.Thread(target=knock, daemon=True).start()
+        return self.run_tool("--last-auto", os.path.join(self.dir, "last-auto"), "watch", "--dry-run", "--for", str(seconds))
+
+    def test_a_knock_that_ends_in_the_old_pose_applies_nothing(self):
+        """31.12.2026: a projector on a running games console was corrected again every ten seconds"""
+        code, out = self._knock((26, 172, 1068))
+        self.assertEqual(code, 0)
+        self.assertGreaterEqual(out.count("ok moved"), 1, out)
+        self.assertIn("a knock, nothing applied", out)
+        self.assertEqual(out.count("where it was before"), 1, out)
+
+    def test_a_small_shift_after_the_knock_is_still_the_old_pose_and_a_larger_one_is_a_move(self):
+        _, out = self._knock((26, 190, 1065))                      # 1 degree further: under half of move_degrees
+        self.assertIn("a knock, nothing applied", out)
+        _, out = self._knock((26, 212, 1060))                      # 2.2 degrees further than the start
+        self.assertNotIn("a knock", out.split("ok settled")[-1], out)
+        self.assertIn("ok apply", out)
+
     def test_the_gate_names_whose_values_the_warp_carries(self):
         auto = (10, 0, 6, 12, 4, 12, 8, 0)
         self.assertTrue(ks.keystone_by(auto, auto).startswith("auto"))
