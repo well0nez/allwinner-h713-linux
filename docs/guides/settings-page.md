@@ -39,8 +39,9 @@ Not every board has a camera, an accelerometer and a focus motor (the HY300PRO-G
 only). What the board lacks has no controls: the page asks `h713-features` once when it loads, hides the
 buttons that would only answer "not present on this board", and says in one line what is missing.
 
-Below it, four groups: **Projection**, **Picture**, **Colour**, **Sound**. On a phone they are tabs; from 900 px
-of width on they stand side by side and the tab buttons disappear.
+Below it, seven sections: **Projection**, **Picture**, **Colour**, **Sound**, **Remote**, **Network** and **System**. One
+section is on the screen at a time: on a phone the sections are tabs along the top, from 900 px of width on they are a list
+down the left side.
 
 ## Projection
 
@@ -153,7 +154,8 @@ the warp was drawing.
 
 ## Colour
 
-The white balance as two sliders, Warm - Cool and Green - Magenta (each only ever lowers a gain, so white never clips),
+The white balance as two sliders, Warm - Cool and Green - Magenta (each only ever lowers a gain, so white never clips; they
+are hidden on a unit whose display firmware is not one `h713-tv` knows the addresses of, the X1BQ's for one),
 and, in the Picture group, the colour temperature (Auto, Warm, Normal, Cool - the panel's own measured curves) and the
 gamma level (1.8 to 2.4); **Save picture settings** keeps them. The six colour axes (hue and saturation per primary) are
 not offered since 20.10.2026: the display firmware's colour manager has no visible effect on the HY310, measured with the
@@ -162,6 +164,24 @@ camera ([h713-tv](../tools/h713-tv.md)). What each control does, measured: [h713
 ## Sound
 
 Volume 0 to 100, mute on/off, and the audio policy: `auto` follows the picture, `on` forces it, `off` keeps the speaker quiet while the picture stays.
+
+## Remote, Network and System
+
+**Remote** shows the state of the Bluetooth remote and has one button, *Forget and re-pair*, for it. Under it are what one
+press of the remote's volume and focus keys is worth, and the settings of the on-screen display (where the overlays appear,
+their look, size and time).
+
+**Network** sets the Wi-Fi the way `/etc/h713/wifi.env` does: the mode (access point, join a Wi-Fi, off), the network
+name and password, the country, the band and channel and, for the access point, its address and DHCP range. A change goes
+live at once and is **on trial**: the old settings come back by themselves after 120 seconds unless you press *Keep these
+settings* in the banner while you can still see the page. That is because over the access point the network goes away under
+the browser the moment the new settings apply. Leave the password empty to keep the stored one. The host name and a read-out
+of the Wi-Fi status are in the same section.
+
+**System** has *Reboot* and *Power off* (the page asks first), what the power button does and how long a long press is,
+whether the remote wakes the projector, the two signal repairs (*Re-sync signal*, *Replug HDMI*), the read-only reports
+(features, HDCP, keys, OSD, logs, power), whether the journal lives in RAM or on disk (from the next start), and the
+password of this page.
 
 ## Limits worth knowing
 

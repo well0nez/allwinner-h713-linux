@@ -295,7 +295,8 @@ class FakeOsd(threading.Thread):
 
 
 TOOLS = {
-    "h713-features": """echo "ok features  board hy310, FEATURES: accelerometer camera focus-motor (x)"
+    "h713-features": """[ -z "$FEATURES_FAIL" ] || exit 3
+echo "ok features  board hy310, FEATURES: accelerometer camera focus-motor (x)"
 printf '%-16s%s\\n' camera "$CAM" accelerometer "$ACC" focus-motor "$MOTOR"
 """,
     "h713-power": """echo "$@" >> "$LOG/power.log"
@@ -500,6 +501,23 @@ class Base(unittest.TestCase):
 
 
 class Picture(Base):
+    def test_left_goes_back_to_the_areas_where_it_has_no_other_use(self):
+        # Right takes the focus into the rows; Left undoes it on a row it does nothing on (an info row, an action, a choice), but it still
+        # changes a switch or a slider
+        b = self.box().start("Wi-Fi")
+        b.keys("right")                                            # into the rows (all of Wi-Fi's are information)
+        self.assertIn("focus rows", b.dump())
+        b.keys("left")
+        self.assertIn("focus areas", b.dump())
+        b.finish()
+        b = self.box().start("Sound")
+        b.keys("right")
+        self.assertIn("focus rows", b.dump())
+        b.keys("left")                                             # the first Sound row is the volume slider: Left lowers it, the focus stays
+        d = b.dump()
+        self.assertIn("focus rows", d)
+        b.finish()
+
     def test_rows_come_from_the_tools(self):
         b = self.box().start("Picture")
         d = b.dump()
@@ -1398,6 +1416,20 @@ class SoundFocus(Base):
         self.assertEqual(b.tv.volume, 100)
         b.finish()
 
+    def test_no_focus_motor_no_focus_area(self):
+        # a board with a focus wheel has no motor: an area of three hidden rows is an empty entry in the list
+        for features in ("accelerometer", "none"):
+            b = self.box(features=features).start("Focus")      # the area is not there: the page opens on the first one
+            d = b.dump()
+            self.assertIn("area Picture", d)
+            self.assertNotIn("Autofocus now", d)
+            b.finish()
+
+    def test_no_focus_motor_the_keystone_area_still_opens(self):
+        b = self.box(features="accelerometer").start("Keystone")   # reads after_move although there is no Focus row to show it
+        self.assertIn("area Keystone", b.dump())
+        b.finish()
+
     def test_autofocus_and_after_a_move(self):
         b = self.box().start("Focus")
         b.keys("ok", "ok")
@@ -1422,8 +1454,9 @@ class SoundFocus(Base):
         self.assertEqual(b.tool_log("focus"), ["up 20", "up 40"])
         b.finish()
 
-    def test_no_motor_no_focus_rows(self):
-        b = self.box(features="none")
+    def test_unknown_features_keep_the_focus_area_with_its_rows_hidden(self):
+        # h713-features cannot say what the board has: nothing is guessed, the area stays and its three rows are hidden
+        b = self.box(features="none", extra_env={"FEATURES_FAIL": "1"})
         d = b.start("Focus").dump()
         self.assertEqual(d.count("(hidden)"), 3)
         self.assertIn("focus areas", d)

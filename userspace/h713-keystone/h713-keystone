@@ -932,7 +932,12 @@ def do_watch(args, conf, ini):
     than move_degrees and has then been still for settle_seconds, the
     automatic runs ONCE (after_move = keystone), and the autofocus after it
     (keystone+focus); after_move = off only logs the move. The values a hand
-    set are therefore kept until the next move - that is the gate."""
+    set are therefore kept until the next move - that is the gate.
+
+    A knock is not a move: when the projector comes to rest where it was
+    before, within half of move_degrees, nothing is applied and the old rest
+    stays (31.12.2026: a projector on a running games console was corrected
+    again every ten seconds, each time for the pose it already had)."""
     stopped = []
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda signum, _: stopped.append(signum))
@@ -947,6 +952,7 @@ def do_watch(args, conf, ini):
     rest = None          # the angles the projector rests at
     moving_since = None  # when the move began
     still_since = None   # when the readings became still again
+    calm = []            # the angles read since then; their mean is the new pose
     last = None
     every, how = sensor.cadence(conf["average_samples"], WATCH_PAUSE_S)
     print("ok watch  after_move = %s, move %.1f degrees, settle %.1f s within %.1f degrees, a reading every ~%.2f s %s  %s"
@@ -982,14 +988,24 @@ def do_watch(args, conf, ini):
         else:
             if last is not None and angle_distance(angles, last) <= conf["settle_degrees"]:
                 still_since = still_since or now
+                calm.append(angles)
             else:
                 still_since = None
+                calm = []
             if still_since is not None and now - still_since >= conf["settle_seconds"]:
-                rest = angles
+                pose = tuple(sum(a) / len(calm) for a in zip(*calm))
+                back = angle_distance(pose, rest) <= conf["move_degrees"] / 2
                 took = now - moving_since
                 moving_since = None
                 still_since = None
+                calm = []
                 print("ok settled  after %.1f s" % took)
+                if back:
+                    print("ok settled  pitch %.2f roll %.2f, where it was before: a knock, nothing applied"
+                          % (pose[1], pose[0]))
+                    last = angles
+                    continue
+                rest = angles
                 if conf["after_move"] == "off":
                     print("ok settled  pitch %.2f roll %.2f, after_move = off: nothing applied"
                           % (row["gs_y"], row["gs_x"]))

@@ -761,19 +761,29 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       nächsten Knoten in `GetReturnbySessionId()` nahm seit `0014a` das rohe 32-Bit-Ref; gefunden beim Abgleich mit cstengers Treiber
       (K1). Aus dem Code gelesen, nicht gemessen: liegt ein fremder Eintrag vorn (etwa ein RETURN nach den 500 ms Wartezeit), folgt
       eine falsche Zeile "corrupt list MIPS-VA" oder, mit der eigenen Rückgabe dahinter, ein Lesen über die physische Adresse mit
-      gehaltenem Semaphor. Behoben im Zweig `versuch/cpu-comm-k1` `0dd4bec4`: gebaut, Tor grün, **nicht gebootet, nicht in `main`**
+      gehaltenem Semaphor. Behoben im Zweig `versuch/cpu-comm-k1` `0dd4bec4`: gebaut, Tor grün, gebootet am HY310 (31.12.2026, ohne Befund; siehe 2.155)
       (`arbeit/cpu-comm-k1-20261116/BERICHT.md`). Offen: Gerätelauf am HY310 (einen Aufruf in den Timeout laufen lassen, 20 normale
       hinterher; braucht wohl einen Testhaken nur für den Lauf). Marco 16.11.: "Nicht jetzt". Nebenbefunde im selben Bericht §6:
       zwei Rückwege ohne `cpu_comm_sem_up()` ("count underflow", "slot index out of range").
 - [ ] 2.152 **cstengers Einwände gegen unseren Code** (sein Audit vom 14.11.2026; in unserer Antwort #4 vom 16.11. zugesagt: "All three
-      are on our list"; Befunde in `arbeit/cstenger-antworten-20261115/UEBERNAHME.md` §3 und §9, **nichts davon gebaut**):
+      are on our list"; Befunde in `arbeit/cstenger-antworten-20261115/UEBERNAHME.md` §3 und §9; b), c) und d) sind gebaut, a) und e) nicht):
       a) der Reset-Wächter pulst nach seinen 3 s trotzdem (`0298`, `0305` bis `0308`); heute hält nur die Konfiguration das von einem
       arbeitenden Kern fern (AV1-Knoten aus, Hantro nicht gebaut). Vorschlag: den cedrus-Job nach 3 s mit Fehler beenden;
-      b) der Helfer aus `0312` verwirft die Fehler von `reset_control_reset` und `sunxi_mmc_init_host`;
-      c) die Bedingung aus `0313` trifft jeden Nicht-v5p3x-Host mit `supports_hs400`, heute nur die zwei H713-Einträge. Vorschlag:
-      eigenes Konfigurationsfeld;
+      b) der Helfer aus `0312` verwirft die Fehler von `reset_control_reset` und `sunxi_mmc_init_host`: **`0353`** (16.11.2026,
+      Zweig `versuch/mmc-0312-0313`, `arbeit/mmc-0312-0313-20261116/BERICHT.md`): der Helfer gibt den Fehler zurück, der Aufrufer
+      meldet ihn und legt ihn in `host->ferror`. Gebaut, gebootet am HY310 (31.12.2026, ohne Befund; siehe 2.155), der Fehlerpfad nicht ausgelöst;
+      c) die Bedingung aus `0313` trifft jeden Nicht-v5p3x-Host mit `supports_hs400`; heute ist das ein Eintrag, der eMMC-Host des
+      H713 (der zweite Eintrag mit `supports_hs400` ist v5p3x und fällt heraus): **`0354`** (derselbe Zweig): eigenes Feld
+      `emmc_read_thld`, nur dort gesetzt, Verhalten unverändert. Gebaut, gebootet am HY310 (31.12.2026, ohne Befund; siehe 2.155);
       d) das `-EBUSY` aus `0014f` kommt beim Aufrufer nicht an (`SendComm2CPUEx()` und `SendAckLow()` werfen den Rückgabewert weg);
-      der Kopf von `0014f` sagt mehr, als der Code tut;
+      der Kopf von `0014f` sagt mehr, als der Code tut: **`0355`** (16.11.2026, Zweig `versuch/cpu-comm-ebusy`,
+      `arbeit/cpu-comm-ebusy-20261116/BERICHT.md`): `SendComm2CPUEx()` gibt den Fehler sofort zurück und räumt auf wie beim
+      ACK-Timeout, `SendAckLow()` nimmt sein "sent"-Bit zurück. Gebaut, gebootet am HY310 (31.12.2026, ohne Befund; siehe 2.155), eine volle FIFO nicht provoziert; der
+      Rufplatz kommt in diesem Fall nicht in den Vorrat zurück (wie beim ACK-Timeout). Dazu **`0356`** (Nebenbefund beim Lesen):
+      zwei alte Fehlerpfade derselben Funktion geben Semaphor und Warteobjekt zurück. Gebaut, gebootet am HY310 (31.12.2026, ohne Befund; siehe 2.155). Und **`0357`**
+      (17.11.2026, nach cstengers Antwort vom selben Tag): der Platz in der TX-FIFO wird unter einer Sperre geprüft, **bevor** die
+      Nachricht veröffentlicht wird, eine Ablehnung hinterlässt nichts (vorher: "sent" setzen, dann zählen, dann zurücknehmen).
+      Nicht übernommen: sein Warten auf Platz (bis 100 ms) und der behaltene Rufplatz. Gebaut, gebootet am HY310 (31.12.2026, ohne Befund; siehe 2.155);
       e) Reset-API unter Spinlock: bei uns schläft dort nichts, die API garantiert das aber nicht.
       Ebenfalls in #4 zugesagt: ein Patch gegen seinen Baum für die Interrupt-Korrektur (SPI 21 -> 46, Watchdog 46 -> 53), **falls er
       ihn will**.
@@ -794,6 +804,15 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       `0320`: `osc32k` meldet 32768 Hz, sobald die RTC am Quarz läuft (abgeleitet, erst an einem Verbraucher messen); U-Boot-Fork:
       die Kconfig-Hilfe von `H713_POWERON_LIGHT_FAN` sagt "Bench board only", gesetzt ist die Option in neun defconfigs; Kopf von
       `0078a` deutsch und mit zwei `re/`-Pfaden (veröffentlichter Text, nur auf Marcos Wort).
+- [ ] 2.155 **Testtag HY310, 31.12.2026: `0352` bis `0357`, `0359`, die WLAN-Korrektur `0011` (PR 31) und die Oberflächenänderungen in einem Abbild.**
+      Gemessen: 2200 RPCs über cpu_comm ohne Fehler, eMMC HS400 mit 200 MiB identisch zurückgelesen, 150 von 150 Pings unter Last,
+      Installation über den eigenen Aufbau mit Übernahme der Einstellungen, Kodi (H.264/HEVC über VA-API), HDMI mit Kabelwechsel im Betrieb,
+      Fernbedienung über Infrarot und Bluetooth (neu gekoppelt), Power kurz (Countdown, Abbruch mit Zurück, sofort aus) und lang, sauberes
+      Ausschalten und Neustart. **Nicht gemessen:** volle TX-FIFO und der
+      Timeout-Fall aus `0352` (beide brauchen einen Testhaken), Neuaufbau der eMMC nach einem Lesefehler (`0353`), `0359` (kein X1BQ hier),
+      die Stoß-Erkennung von `h713-keystone` bei einer echten Lageänderung (nur Host-Test; Stöße selbst sind am Gerät gemessen).
+      Offen, klein: startet ein Programm, bevor je eine HDMI-Quelle da war, meldet der Treiber "converter: still on bypass ... the picture is
+      green" (nachgestellt); die später gesteckte Quelle hat richtige Farben. Ohne Signal soll die Meldung schweigen oder das sagen.
 
 ## 3 Geparkt — mit Wiedereinstiegsbedingung
 
@@ -1444,6 +1463,12 @@ ohne Schreibung. Die eMMC der Box trägt es mit dem nächsten Abbild (1.1a). T5 
       mit dem Oszilloskop bei einem CPU-Stoß (nur mit Marco am Gerät); (b) weniger Leerlauflast der Clients (Firefox rechnet im Leerlauf, die zwei C-Statusprogramme
       der Weboberfläche je +0,45 %); (c) Marcos "HDMI flackert erst nach dem Wechsel von einem Client zurück" nachmessen (Wechsel als Reiz, Kamera am Ring);
       (d) die Boot-Spätbilder (157 + 55 in den ersten 100 s) mit der echten Fernbedienung im Verbindungsaufbau; (e) dasselbe am G-EU (LCD, Lampen-PWM der Firmware).
+      - **31.12.2026: auch der Ton zieht das Licht mit** (Marco sieht das Bild bei Ton leicht pulsieren; soll gelöst werden, nicht nur als Eigenheit
+        geführt). Gemessen am HY310, stehendes Gitterbild, Ton 1 s an / 1 s aus, Lautstärke 100, Kamera der Box: 100 Hz rund +1,5 %, Rauschen rund
+        +0,8 %, dieselbe Wiedergabe stumm nichts (0,02 % und 0,003 % im Takt). Also der Verstärker, nicht die Wiedergabe an sich; vermutlich
+        dieselbe Kopplung wie beim Rechenstoß, nicht bewiesen. Offen: (f) die Abhängigkeit von der Lautstärke; (g) dieselbe Messung unter der
+        Stock-Firmware oder einem älteren Abbild; (h) beim Termin aus (a) auch die Verstärkerversorgung messen, danach entscheiden, ob es eine
+        Lösung in Software gibt oder nur eine an der Hardware (Pufferung, getrennte Versorgung).
 - [ ] 9.5 Windows: Installer nie dort gelaufen; `sunxi-fel.exe` nach Rückmeldungen
 - [ ] 9.6 Zweites Augenpaar auf die Sicherheitspfade (Gate, Recovery, Installer-Verweigerungen)
 - [ ] 9.7 Recovery-Weg **von einer zweiten Person** gegangen; 20 Gate-Zyklen; HDMI-Modustabelle vollständig (aus `61` A.2)

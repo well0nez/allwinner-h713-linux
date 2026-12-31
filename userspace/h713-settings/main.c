@@ -192,6 +192,9 @@ static void keys_rows(int k)
 	else if (k == KE_BACK) {
 		v.f = F_AREAS;
 		dirty |= D_AREA(v.area) | D_ROW(v.row) | D_NOTE;
+	} else if (k == KE_LEFT && r->kind != R_SWITCH && r->kind != R_SLIDER && r->kind != R_STEPPER) {
+		v.f = F_AREAS;			/* Left has no other use on this row: it undoes Right, which took the focus into the rows */
+		dirty |= D_AREA(v.area) | D_ROW(v.row) | D_NOTE;
 	} else if ((k == KE_LEFT || k == KE_RIGHT) && (r->kind == R_SWITCH || r->kind == R_SLIDER || r->kind == R_STEPPER)) {
 		int d = r->kind == R_SWITCH ? (k == KE_RIGHT ? 1 : -1) : burst(k == KE_RIGHT ? 1 : -1);
 
