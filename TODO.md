@@ -807,9 +807,10 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
 - [ ] 2.155 **Testtag HY310, 31.12.2026: `0352` bis `0357`, `0359`, die WLAN-Korrektur `0011` (PR 31) und die Oberflächenänderungen in einem Abbild.**
       Gemessen: 2200 RPCs über cpu_comm ohne Fehler, eMMC HS400 mit 200 MiB identisch zurückgelesen, 150 von 150 Pings unter Last,
       Installation über den eigenen Aufbau mit Übernahme der Einstellungen, Kodi (H.264/HEVC über VA-API), HDMI mit Kabelwechsel im Betrieb,
-      Infrarot-Fernbedienung, kurzer Druck auf Power mit sauberem Ausschalten und Neustart. **Nicht gemessen:** volle TX-FIFO und der
+      Fernbedienung über Infrarot und Bluetooth (neu gekoppelt), Power kurz (Countdown, Abbruch mit Zurück, sofort aus) und lang, sauberes
+      Ausschalten und Neustart. **Nicht gemessen:** volle TX-FIFO und der
       Timeout-Fall aus `0352` (beide brauchen einen Testhaken), Neuaufbau der eMMC nach einem Lesefehler (`0353`), `0359` (kein X1BQ hier),
-      die Bluetooth-Fernbedienung, Abbruch des Countdowns mit Zurück, langer Druck auf Power.
+      die Stoß-Erkennung von `h713-keystone` bei einer echten Lageänderung (nur Host-Test; Stöße selbst sind am Gerät gemessen).
       Offen, klein: startet ein Programm, bevor je eine HDMI-Quelle da war, meldet der Treiber "converter: still on bypass ... the picture is
       green" (nachgestellt); die später gesteckte Quelle hat richtige Farben. Ohne Signal soll die Meldung schweigen oder das sagen.
 
