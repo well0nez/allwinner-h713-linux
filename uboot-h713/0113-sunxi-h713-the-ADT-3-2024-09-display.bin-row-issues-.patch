@@ -1,7 +1,7 @@
 From 65d41a80b8b8936d506f73daf2e38752e5e0ad3d Mon Sep 17 00:00:00 2001
 From: well0nez <8986239+well0nez@users.noreply.github.com>
 Date: Fri, 13 Nov 2026 16:48:57 +0100
-Subject: [PATCH 113/113] sunxi: h713: the "ADT-3 2024-09" display.bin row
+Subject: [PATCH 113/114] sunxi: h713: the "ADT-3 2024-09" display.bin row
  (issues #3 and #11)
 
 A seventh revision in the table: size 0x131b10, digest 49f698af..., the
