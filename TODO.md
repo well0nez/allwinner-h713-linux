@@ -1454,6 +1454,12 @@ ohne Schreibung. Die eMMC der Box trägt es mit dem nächsten Abbild (1.1a). T5 
       mit dem Oszilloskop bei einem CPU-Stoß (nur mit Marco am Gerät); (b) weniger Leerlauflast der Clients (Firefox rechnet im Leerlauf, die zwei C-Statusprogramme
       der Weboberfläche je +0,45 %); (c) Marcos "HDMI flackert erst nach dem Wechsel von einem Client zurück" nachmessen (Wechsel als Reiz, Kamera am Ring);
       (d) die Boot-Spätbilder (157 + 55 in den ersten 100 s) mit der echten Fernbedienung im Verbindungsaufbau; (e) dasselbe am G-EU (LCD, Lampen-PWM der Firmware).
+      - **31.12.2026: auch der Ton zieht das Licht mit** (Marco sieht das Bild bei Ton leicht pulsieren; soll gelöst werden, nicht nur als Eigenheit
+        geführt). Gemessen am HY310, stehendes Gitterbild, Ton 1 s an / 1 s aus, Lautstärke 100, Kamera der Box: 100 Hz rund +1,5 %, Rauschen rund
+        +0,8 %, dieselbe Wiedergabe stumm nichts (0,02 % und 0,003 % im Takt). Also der Verstärker, nicht die Wiedergabe an sich; vermutlich
+        dieselbe Kopplung wie beim Rechenstoß, nicht bewiesen. Offen: (f) die Abhängigkeit von der Lautstärke; (g) dieselbe Messung unter der
+        Stock-Firmware oder einem älteren Abbild; (h) beim Termin aus (a) auch die Verstärkerversorgung messen, danach entscheiden, ob es eine
+        Lösung in Software gibt oder nur eine an der Hardware (Pufferung, getrennte Versorgung).
 - [ ] 9.5 Windows: Installer nie dort gelaufen; `sunxi-fel.exe` nach Rückmeldungen
 - [ ] 9.6 Zweites Augenpaar auf die Sicherheitspfade (Gate, Recovery, Installer-Verweigerungen)
 - [ ] 9.7 Recovery-Weg **von einer zweiten Person** gegangen; 20 Gate-Zyklen; HDMI-Modustabelle vollständig (aus `61` A.2)
