@@ -812,7 +812,7 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       Timeout-Fall aus `0352` (beide brauchen einen Testhaken), Neuaufbau der eMMC nach einem Lesefehler (`0353`), `0359` (kein X1BQ hier),
       die Stoß-Erkennung von `h713-keystone` bei einer echten Lageänderung (nur Host-Test; Stöße selbst sind am Gerät gemessen).
       Offen, klein: startet ein Programm, bevor je eine HDMI-Quelle da war, meldet der Treiber "converter: still on bypass ... the picture is
-      green" (nachgestellt); die später gesteckte Quelle hat richtige Farben. Ohne Signal soll die Meldung schweigen oder das sagen.
+      green" (nachgestellt); die später gesteckte Quelle hat richtige Farben. **01.01.2027:** der Text sagt das jetzt (`0360`, übersetzt, nicht gelaufen).
 - [ ] 2.156 **Kodi mit dem Fence-Fix im Abbild (`rootfs/kodi/`, Issue #24).** Debians Kodi 21.2 verliert bei der Wiedergabe über VA-API je erneut
       gezeigtem Bild ein DRM-Syncobj. HY310, 01.01.2027: +34,6/s mit Debians Paket, 0,0/s mit dem Fix (45 s; Pause, Springen, HEVC ebenso).
       `kodi-bin` wird aus Debians Quellpaket mit einem Patch gebaut (`build-all.sh` Schritt 6e). **Nicht gemessen:** acht Stunden am Stück, L018.
@@ -822,6 +822,9 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       (`item 'hdcpkeyV22' not found`); `test1` bis `test4` haben den Fehler. Nachgestellt mit leerem Speicher: altes Skript ohne Treiber und ohne `h713-tv`, neues
       Skript mit beidem, mit echtem Schlüssel wie vorher. Dass seine Wand deshalb schwarz war, ist damit nicht gesagt: auch das Logo aus U-Boot fehlte.
       Dazu: das Skript stoppte fest `h713-tv@video1`; die Nummer wechselt (HY310 am 01.01.: `video3`). Offen, klein: von Hand neu laden geht nicht ("Module is in use").
+- [ ] 2.158 **`h713-remote-pair watch` sucht nach fünf Minuten nur noch in Intervallen** (6 s in je 20 s; 01.01.2027, smj-0712s Messung in #31: der eigene
+      Zugangspunkt war bei Dauersuche in 10 von 32 Suchläufen zu sehen, ohne sie in 31 von 32). Tests auf dem PC grün. **Am Gerät messen:** Koppeln mit
+      Links+Rechts nach Ablauf der fünf Minuten (HY310), und der Zugangspunkt auf einem Gerät ohne Bluetooth-Fernbedienung (T08, #7).
 
 ## 3 Geparkt — mit Wiedereinstiegsbedingung
 
