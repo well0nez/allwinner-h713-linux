@@ -253,6 +253,16 @@ for id in $boards; do
       else
         [ -z "$v_by" ] || fail "variant $v: STATUS=$v_status but VERIFIED_BY names '$v_by'"
       fi
+      # the device tree the variant is built with, its own or the board's
+      v_dtb=$(variant_value "$env_file" "$venv" KERNEL_DTB)
+      case "$v_dtb" in
+        *.dtb) fail "variant $v: KERNEL_DTB='$v_dtb' must not carry the .dtb suffix" ;;
+        sun50i-h713-*)
+          [ ! -d "$ROOT/mainline/patches/kernel" ] || grep -rqF "/$v_dtb.dts" "$ROOT/mainline/patches/kernel" ||
+            fail "variant $v: no kernel patch makes $v_dtb.dts" ;;
+        '') [ "$v_status" != verified ] || fail "variant $v: STATUS=verified without KERNEL_DTB" ;;
+        *) fail "variant $v: KERNEL_DTB='$v_dtb' is not a sun50i-h713-* DTB name" ;;
+      esac
       case "$images" in *" $v_image "*) fail "variant $v: IMAGE_NAME '$v_image' is not its own" ;; esac
       images="$images$v_image "
       read -r p_clk p_type <<<"$(profile_dram "$PROFILES/$profile.py" "$v")"
