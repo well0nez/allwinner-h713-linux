@@ -79,11 +79,13 @@ the circuit board, and one board is sold in several projectors.
 | [`hy200-qz713df-a1`](boards/hy200-qz713df-a1/) | HY300PRO-G-EU (2025-05 firmware) | DDR3 792 MHz | 1280x720 (0x34) | **verified** for both firmware variants: `projector05061226` (release image) and the "HY300 Pro+" of 2025-09, `projector09220931` (its owner's own build, issue #4, 30.10.2026) |
 | [`hy300-pro`](boards/hy300-pro/) | MagCubic HY300 Pro (2024) | DDR3 636 MHz | 1280x720 (0x34) | in test by its owner ([issue #1](https://github.com/well0nez/allwinner-h713-linux/issues/1)), test images only |
 | [`hy200-qz713-v2`](boards/hy200-qz713-v2/) | "HY300 Pro+" (2025, LPDDR3) | LPDDR3 720 MHz | 1280x720 (0x34) | profile only |
-| [`hy300-t08`](boards/hy300-t08/) | HY300 T08 (2024) | DDR3 640 MHz | 1280x720 (0x34) | profile only |
+| [`hy300-t08`](boards/hy300-t08/) | HY300 T08 (2024), also sold as "HY300Pro" | DDR3 640 MHz | 1280x720 (0x34) | TEST image boots on one owner's unit (issue #7); five firmwares known |
 | [`hy320`](boards/hy320/) | MagCubic HY320 (2024) | DDR3 792 MHz | 1920x1080 dual (0x30) | partial - TEST image boots on its owner's unit (31.10.2026): U-Boot logo, Linux, Wi-Fi, the RGB plane; the video plane stays dark with its display firmware |
 | [`hy350`](boards/hy350/) | HY350 (2024) | DDR3 792 MHz | 1920x1080 (0x30) | profile only |
 | [`l018`](boards/l018/) | L018 (2025) | DDR3 792 MHz | 1920x1080 dual (0x30) | **verified** (26.10.2026, `doku/222`), release image since `v0.97.1-beta`; headphones and HDCP 2.2 not tested |
 | [`losei-x9`](boards/losei-x9/) | LOSEI X9 (2024) | DDR3 744 MHz | 1280x720 (**0x33**) | partial - reported in [issue #3](https://github.com/well0nez/allwinner-h713-linux/issues/3) (25.10.2026), nothing of ours has run on it |
+| [`lcd-2c-713-5755a`](boards/lcd-2c-713-5755a/) | "HY300 PRO+" (2025, Einyoumily, X1BQ) | DDR3 792 MHz | 1280x720 (0x34) | partial - its owner runs his own build (issue #16); an image of this board has not run yet |
+| [`ta033-v1.7-38f4`](boards/ta033-v1.7-38f4/) | Heelly HY320 Mini | DDR3, not certain | 1280x720 (0x34) | fact sheet only, no profile and no image |
 
 **The rule: no image for a board nobody has tested.** A board becomes *verified* when its owner reports a green run of a
 test image built for it; until then it gets the read-only probe, a profile, and a test image for its owner alone.

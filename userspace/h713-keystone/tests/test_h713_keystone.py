@@ -562,7 +562,7 @@ class Commands(unittest.TestCase):
             for axis, value in zip("xyz", POSES[1][1:4]):
                 self.iio.write("iio:device2/in_accel_%s_raw" % axis, str(value))
         threading.Thread(target=tilt, daemon=True).start()
-        return self.run_tool("--last-auto", os.path.join(self.dir, "last-auto"),
+        return self.run_tool("--last-auto", os.path.join(self.dir, "last-auto"), "--start-marker", os.path.join(self.dir, "at-start"),
                              "watch", "--dry-run", "--for", str(seconds))
 
     def test_watch_applies_once_after_a_move_has_settled(self):
@@ -571,6 +571,60 @@ class Commands(unittest.TestCase):
         self.assertEqual(out.count("ok moved"), 1)
         self.assertEqual(out.count("ok apply"), 1, out)
         self.assertIn("pitch 20.586", out)
+
+    def test_watch_at_start_corrects_a_unit_that_is_never_moved(self):
+        # without at_start nothing would be applied until the projector is moved; with it the first reading is corrected, and a move later
+        # is corrected again
+        code, out = self._watch("keystone", conf_extra="at_start = on\n")
+        self.assertEqual(code, 0)
+        self.assertEqual(out.count("ok apply"), 2, out)
+        self.assertLess(out.index("ok start"), out.index("ok apply"))
+        self.assertLess(out.index("ok apply"), out.index("ok moved"))
+        self.assertIn("ok start  pitch 0.00 roll 0.00, at_start = on", out)           # at the reference pose it corrects nothing
+
+    def test_watch_at_start_on_a_tilted_unit_applies_the_correction_at_once(self):
+        # the real case: switched on tilted (nose up) and never moved
+        with open(os.path.join(self.dir, "keystone.conf"), "w") as fh:
+            fh.write("after_move = keystone\nat_start = on\naverage_samples = 1\n")
+        self.assertEqual(self.run_tool("reference")[0], 0)                  # taken at the rest pose, then the unit is tilted
+        for axis, value in zip("xyz", POSES[1][1:4]):
+            self.iio.write("iio:device2/in_accel_%s_raw" % axis, str(value))
+        code, out = self.run_tool("--last-auto", os.path.join(self.dir, "last-auto"), "--start-marker", os.path.join(self.dir, "at-start"),
+                                  "watch", "--dry-run", "--for", "1.5")
+        self.assertEqual(code, 0)
+        self.assertEqual(out.count("ok apply"), 1, out)
+        self.assertIn("ok start  pitch 20.", out)
+        self.assertIn("ok apply  pitch 20.586", out)
+        self.assertNotIn("ok moved", out)
+
+    def test_watch_at_start_runs_once_per_boot_not_at_every_restart(self):
+        # the unit is restarted after a failed sensor read: what a hand set since must stay; the marker lives in /run, so the next boot runs it
+        with open(os.path.join(self.dir, "keystone.conf"), "w") as fh:
+            fh.write("after_move = keystone\nat_start = on\naverage_samples = 1\n")
+        self.assertEqual(self.run_tool("reference")[0], 0)
+        for axis, value in zip("xyz", POSES[1][1:4]):
+            self.iio.write("iio:device2/in_accel_%s_raw" % axis, str(value))
+        marker = os.path.join(self.dir, "at-start")
+        args = ("--last-auto", os.path.join(self.dir, "last-auto"), "--start-marker", marker, "watch", "--dry-run", "--for", "1.5")
+        code, out = self.run_tool(*args)
+        self.assertEqual(out.count("ok apply"), 1, out)
+        self.assertTrue(os.path.exists(marker))
+        code, out = self.run_tool(*args)                                    # the same boot, the unit started again
+        self.assertEqual(out.count("ok apply"), 0, out)
+        self.assertIn("at_start ran earlier this boot", out)
+        os.unlink(marker)                                                   # a new boot
+        self.assertEqual(self.run_tool(*args)[1].count("ok apply"), 1)
+
+    def test_watch_at_start_is_off_by_default(self):
+        code, out = self._watch("keystone")
+        self.assertNotIn("ok start", out)
+        self.assertEqual(out.count("ok apply"), 1, out)
+
+    def test_watch_at_start_does_nothing_with_after_move_off(self):
+        # the page's Auto keystone switch writes after_move: off means off at the start too
+        code, out = self._watch("off", conf_extra="at_start = on\n")
+        self.assertNotIn("ok start", out)
+        self.assertNotIn("ok apply", out)
 
     def test_watch_with_after_move_off_only_logs_the_move(self):
         code, out = self._watch("off")

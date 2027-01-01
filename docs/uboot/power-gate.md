@@ -1,7 +1,7 @@
 # The power-on gate
 
 Plug the projector in and it waits: dark, red LED lit, until the power key on the projector is pressed - or, since U-Boot
-`0102` (22.10.2026), the power key of either stock remote: the gate polls the key (PL4) and the IR receiver's pin (PL9) and
+`0102` (22.10.2026), the power key of a known stock remote: the gate polls the key (PL4) and the IR receiver's pin (PL9) and
 decodes the remote's NEC frames itself ([below](#the-remote-in-the-gate)). U-Boot waits itself, 2.4-2.9 W (09.10.2026,
 `doku/181`, before the decoder) - that is what an image does since 22.10.2026, which runs the vendor's ARISC firmware and
 whose boot chain starts no crust ([arisc](../subsystems/arisc.md#crust-experimental)). Where
@@ -50,7 +50,8 @@ and left the code in rather than removing it (`doku/103-plan-einschaltgate.md` ย
 
 Since U-Boot `0102` the gate loop also samples PL9, the IR receiver's input, and decodes NEC frames in software between its
 polls of the key: the power key of the stock remote (NEC address `0x02`, command `0x1d`) and of the HY300's stock remote
-(`0x00`, `0x14`) start the board exactly as the key does; every other code is ignored. No ARISC firmware is involved, so it
+(`0x00`, `0x14`) start the board exactly as the key does, and since `0116` (01.01.2027) that of the HY300 PRO+ X1BQ's remote
+(`0x00`, `0xa8`; run by its owner on his unit, not yet on a board here); every other code is ignored. No ARISC firmware is involved, so it
 works under the vendor's firmware, where crust's IR wake does not exist. Measured on 22.10.2026 over FEL on the
 HY300PRO-G-EU and on 22./23.10.2026 on the HY310's installed `v0.97-beta` image over the UART, both remotes (`doku/219` ยง3).
 Not measured: the gate's draw with the decoder polling (the 2.9 W above are from before it) and whether the supply stays

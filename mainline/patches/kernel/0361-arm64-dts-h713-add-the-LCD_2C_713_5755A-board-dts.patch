@@ -1,0 +1,63 @@
+From: well0nez <8986239+well0nez@users.noreply.github.com>
+Subject: arm64: dts: h713: add the LCD_2C_713_5755A board (HY300 PRO+ X1BQ)
+
+The unit of issue #16 and pull request #17, a board of its own by its
+silkscreen. The HY200 QZ713DF A1's tree, which its owner has run on it
+since 15.11.2026, with the elog addresses of its own display firmware,
+which he measured.
+
+Built (dtc, against the series applied to 6.18.38); this tree has not been
+booted.
+
+Co-authored-by: Calum Chisholm <900054+calumchisholm@users.noreply.github.com>
+
+diff -ruN a/arch/arm64/boot/dts/allwinner/Makefile b/arch/arm64/boot/dts/allwinner/Makefile
+--- a/arch/arm64/boot/dts/allwinner/Makefile
++++ b/arch/arm64/boot/dts/allwinner/Makefile
+@@ -64,6 +64,7 @@
+ dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h713-hy300-t08.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h713-hy300-2023.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h713-hy300-2023-fw202312.dtb
++dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h713-lcd-2c-713-5755a.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun55i-a527-cubie-a5e.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun55i-h728-x96qpro+.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun55i-t527-avaota-a1.dtb
+diff -ruN a/arch/arm64/boot/dts/allwinner/sun50i-h713-lcd-2c-713-5755a.dts b/arch/arm64/boot/dts/allwinner/sun50i-h713-lcd-2c-713-5755a.dts
+--- /dev/null
++++ b/arch/arm64/boot/dts/allwinner/sun50i-h713-lcd-2c-713-5755a.dts
+@@ -0,0 +1,35 @@
++// SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
++/*
++ * LCD_2C_713_5755A (silkscreen, 2025-05-16), sold as "HY300 PRO+"
++ * (Einyoumily, project type X1BQ), stock Android 11 of 2025-07-25; DDR3 at
++ * 792 MHz; 1280x720, project 0x34. Issue #16, its owner's own unit.
++ *
++ * The HY200 QZ713DF A1's tree, which the owner has run on the unit from its
++ * eMMC since 15.11.2026: his stock tree names the same panel supply PF6,
++ * reset PH16, lamp and fan enable PB5, USB1 VBUS PL3 and fan tacho PH13
++ * (5670 rpm at boot). No focus motor either: the focus is a hand wheel, and
++ * the stock step table on PH4..PH7 moved nothing.
++ *
++ * What differs is the display firmware (4628cbaf..., the one of the LPDDR3
++ * "HY300 Pro+" of 2025): with the HY310's elog addresses cpu_comm's dump
++ * printed nothing, with the ones below it works (the owner, 11.2026). The
++ * panel lines PH15, PH8 and PH9 are U-Boot's. The accelerometer is mounted
++ * the other way up; that is the board's KEYSTONE line, not a node.
++ */
++
++#include "sun50i-h713-hy200-qz713df-a1.dts"
++
++/ {
++	model = "LCD_2C_713_5755A (HY300 PRO+ X1BQ)";
++	compatible = "einyoumily,lcd-2c-713-5755a", "allwinner,sun50i-h713";
++};
++
++/* no crust for this board: the vendor's ARISC firmware from the owner's dump */
++&arisc {
++	firmware-name = "h713-arisc.bin", "hy310-edid.bin";
++};
++
++/* this display firmware's elog ring and control block (the owner, 11.2026) */
++&cpu_comm {
++	allwinner,elog = <0x4b48be14 0x4b272db0>;
++};

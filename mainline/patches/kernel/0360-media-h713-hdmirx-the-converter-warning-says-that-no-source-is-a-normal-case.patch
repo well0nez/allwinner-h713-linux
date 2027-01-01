@@ -1,0 +1,29 @@
+From: well0nez <8986239+well0nez@users.noreply.github.com>
+Subject: media: h713-hdmirx: the converter warning says that no source is a normal case
+
+When the first program starts before any HDMI source was ever there, the
+firmware has no signal to evaluate, SetVideoRange changes nothing, and the
+driver warned twice that "the picture is green". Nothing is on the wall
+then. The source connected later has the right colours: the firmware
+evaluates its signal when it locks (HY310, 01.01.2027: started without a
+source, both warnings; source connected afterwards, BT.709 full range and
+the owner's eye on the picture).
+
+Only the text changes. The driver cannot tell the two cases apart at this
+point: the capture is switched off here on purpose, so the ring says "no
+signal" with a source as well.
+
+Compiled (module, against the series applied to 6.18.38); not run.
+
+diff -ru a/drivers/media/platform/sunxi/sun50i-h713-hdmirx/sun50i-h713-hdmirx.c b/drivers/media/platform/sunxi/sun50i-h713-hdmirx/sun50i-h713-hdmirx.c
+--- a/drivers/media/platform/sunxi/sun50i-h713-hdmirx/sun50i-h713-hdmirx.c
++++ b/drivers/media/platform/sunxi/sun50i-h713-hdmirx/sun50i-h713-hdmirx.c
+@@ -2787,7 +2787,7 @@
+ 	} while (ktime_ms_delta(ktime_get(), start) < H713_ICSC_TIMEOUT_MS);
+ 
+ 	dev_warn(rx->dev,
+-		 "converter: still on bypass after SetVideoRange (%s) -- the picture is green\n",
++		 "converter: still on bypass after SetVideoRange (%s) -- the picture is green if a source is connected; without one this is expected\n",
+ 		 when_);
+ }
+ 

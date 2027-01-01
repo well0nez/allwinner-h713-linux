@@ -8,7 +8,7 @@ Who made what, where it comes from, and what is deliberately absent.
 [cstenger/allwinner-h713-mainline](https://github.com/cstenger/allwinner-h713-mainline) at commit `8860991`. What of his tree
 is still in the working tree, and what is not, is told in "Left out on purpose" below; his kernel patches are the part
 that stayed. His commits up to `8860991` are still in this repository's git history. On top of them,
-`mainline/patches/kernel/series` carries 382 patches:
+`mainline/patches/kernel/series` carries 384 patches:
 
 | Origin | Patches | Note |
 |---|---|---|
@@ -40,6 +40,8 @@ that stayed. His commits up to `8860991` are still in this repository's git hist
 | well0nez | `0357` | the cpu_comm send settles the room for its doorbell word under a lock before it publishes the message, so a refusal leaves nothing to take back. The order is cstenger's: his review of 17.11.2026 named the fault in `0355`, and his tree does it in his `0208`. The code is own work with another interface (two functions instead of a callback); his wait for room and his kept call slot are not taken over. |
 | well0nez | `0358` | the device tree of the HY300 2023's second unit (issue #11, variant `fw202312`): `0350`'s tree with the AFBD handoff words its owner's serial log showed (18.11.2026). Own work; the values are his measurement. |
 | Calum Chisholm (GitHub `calumchisholm`), pull request #17 | `0359` | the IR table of the HY300 Pro X1BQ's remote: 13 further commands at NEC address 0x00, read by him from raw pulse timings on his unit (10.11.2026). His patch, his `From:`; it came as `0352` and carries the next free number here. Not measured by us |
+| well0nez | `0360` | the text of one warning of the HDMI receiver's driver. Own work |
+| well0nez, after Calum Chisholm's measurements | `0361` | the device tree of the LCD_2C_713_5755A, his board (issue #16): the HY200 QZ713DF A1's tree with the elog addresses he measured. Written here, he is named as co-author |
 
 cstenger says the same in his own `PROVENANCE.md` (in his repository at `8860991`): "the bulk of the H713 driver support … originates
 from well0nez". The direction of the debt runs both ways - his arm64 work is what made the 6.18 line
@@ -58,7 +60,7 @@ Four git submodules under `mainline/external/`, pinned to forks under the same a
 
 | Component | Branch | Why a fork |
 |---|---|---|
-| `u-boot` | `h713-hy310` | 113 commits on top of cstenger's `h713` (base `8fe568c`): CCU tables, USB PHY, the MIPS display bring-up with the boot logo, the power gate and its infrared decoder (`0102`, 22.10.2026), the boot paths, the eMMC at HS200 with DMA in U-Boot and in the SPL, the LogoRegData container read by its own group boundaries, the staging of crust for BL31 and the HDCP 1.4 key path |
+| `u-boot` | `h713-hy310-next` (`h713-hy310` plus three commits that have not run on a board here yet) | 116 commits on top of cstenger's `h713` (base `8fe568c`): CCU tables, USB PHY, the MIPS display bring-up with the boot logo, the power gate and its infrared decoder (`0102`, 22.10.2026), the boot paths, the eMMC at HS200 with DMA in U-Boot and in the SPL, the LogoRegData container read by its own group boundaries, the staging of crust for BL31 and the HDCP 1.4 key path |
 | `arm-trusted-firmware` | `sun50i-h713` | 32 commits: BL31 for this SoC, entering the boot gate on `SYSTEM_OFF`, the EL3 service for the HDCP 1.4 key, starting a staged crust and PSCI `SYSTEM_SUSPEND` through it (built only with `--standby`) |
 | `sunxi-tools` | `h713` | `sunxi-fel` with the EL3 trap door the H713 needs to return to FEL |
 | `crust` | `h713` | 89 commits on upstream `499a362`: the H713 port of the ARISC firmware (below) |
@@ -104,7 +106,8 @@ The settings page (package S, `userspace/h713-settings`) draws with the same `os
 
 ## The decoders, the VA-API driver and Mesa (`rootfs/`)
 
-Hardware video decoding on the H713 has three user-space parts, none of them a Debian package as shipped.
+Hardware video decoding on the H713 has three user-space parts, none of them a Debian package as shipped. Kodi, which plays through them, is Debian's
+package with one patch (`rootfs/kodi/`, GPL-2.0-or-later; the same change as in Kodi's own `master`).
 
 - **VA-API driver** (`rootfs/libva/`): Ondrej Jirman's (megi) [libva-v4l2_request](https://xff.cz/git/libva-v4l2_request/),
   v1.2 plus one README commit, `cac6ece0e23ac1f944dd3af266680aff0c3184df`, **GPL-3.0-or-later** (`COPYING`, the licence line of
@@ -124,11 +127,26 @@ Hardware video decoding on the H713 has three user-space parts, none of them a D
   tree also has Apache-2.0, BSL-1.0, SGI-B-2.0 and GPL texts for single files). The licence texts and `docs/license.rst` travel in
   the tarball (`usr/local/share/doc/mesa/`), as the MIT notice requires for every copy.
 - **Players and compositors** (`rootfs/packages-media.txt`, `packages-desktop.txt`): Debian trixie's ffmpeg, mpv, GStreamer,
-  PipeWire, Kodi, cage and labwc, unchanged, under their own licences; their `copyright` files stay in the image.
+  PipeWire, cage and labwc, unchanged, and Kodi with the one patch named above, under their own licences; their `copyright` files
+  stay in the image.
 
 What we took from cstenger's tree besides patches is **knowledge**, put into our own words and our own files: how the 10-bit
 HEVC output is laid out, the AV1 core's hardware rules, mpv's settings for a Mali-G31, the reference method for the bit-exact
 tests (framemd5 against a software decoder). No file of his `tools/` or `docs/` was copied.
+
+## Contributions through pull requests
+
+Taken commit by commit into this tree, not as a whole; each commit here names the one it came from, and its author stands as
+co-author (the commit hook takes the project's own identity as author). GPL-2.0 like the files they change.
+
+| Who | What |
+|---|---|
+| Calum Chisholm (`calumchisholm`), pull requests #17, #19, #20, well0nez/u-boot#3 | `IR_KEYS`, the linker flag for erratum 843419, `LAUNCHER_KEYS` and `launcher_keys`, `VOLUME_OFFSET_DB`, `OSD_DIM`, `HOSTNAME_PRETTY`, the keystone's `at_start`, small corrections to the launcher and the settings page, parts of the documentation; in the U-Boot fork his board's panel lines and his remote's power key. Left out: what those pull requests hold beyond that |
+| `smj-0712`, pull request #31 | the AIC8801's binding answer (`mainline/patches/aic8800/` `0011`), merged as he sent it |
+| `catalinb13`, pull request #28 | the HY300 T08's variant `fw20241211` and its tests |
+| `Fiooodooor`, pull requests #29 and #30 | the fact sheet of the TA033_V1.7_38F4 and the HY350_QZ713_V2 unit on the HY350's page |
+| `erfrizzera`, pull request #12 | the installer asks for the board's own ProjectID file only |
+| `minpeter`, pull request #6, well0nez/u-boot#1 | the HY320 (the tables above) |
 
 ## Left out on purpose: the unlicensed part of cstenger's tree
 

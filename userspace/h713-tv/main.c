@@ -3940,15 +3940,30 @@ static bool audio_curve_load(const char *dir, char *why, size_t len)
 	return true;
 }
 
+/*
+ * tv.conf "volume_offset_db": the whole curve raised by this much, in quarter dB (0..38). The vendor's curves end at -9.5 dB
+ * (the HY310's, which the vendor firmwares copy), which a speaker in a room with a fan can leave too quiet. A raised value
+ * ends at 0 dB, the stage's top; a curve value above 0 (the L018's +0.5) and the floor (position 0) are not touched.
+ */
+#define AUDIO_OFFSET_MAX_Q	38		/* 9.5 dB: the headroom of the stock curves, so that no position is flattened against 0 dB */
+
+static long volume_offset_q;
+
 /* slider -> quarter dB */
 static long audio_curve_q(int n)
 {
+	long q;
+
 	if (n <= 0)
 		return AUDIO_CURVE_OFF_Q;
 	if (vendor_curve_on)
-		return vendor_curve[n > 100 ? 100 : n];
+		q = vendor_curve[n > 100 ? 100 : n];
+	else
+		q = n <= 28 ? 2 * n - 166 : n - 138;
+	if (volume_offset_q && q < 0)
+		q = q + volume_offset_q > 0 ? 0 : q + volume_offset_q;
 
-	return n <= 28 ? 2 * n - 166 : n - 138;
+	return q;
 }
 
 /* quarter dB -> the nearest slider position; below 1 (-41 dB) is off */
@@ -3956,6 +3971,14 @@ static int audio_curve_n(long q)
 {
 	int n;
 
+	if (volume_offset_q) {
+		if (q < audio_curve_q(1))
+			return 0;
+		for (n = 1; n <= 100; n++)
+			if (audio_curve_q(n) >= q)
+				return n > 1 && q - audio_curve_q(n - 1) < audio_curve_q(n) - q ? n - 1 : n;
+		return 100;
+	}
 	if (vendor_curve_on) {
 		if (q < vendor_curve[1])
 			return 0;
@@ -3977,6 +4000,12 @@ static const char *audio_curve_text(char *buf, size_t len)
 {
 	snprintf(buf, len, "0 = the floor, 1 = %.2f dB, 50 = %.2f dB, 100 = %.2f dB%s", audio_curve_q(1) / 4.0,
 		 audio_curve_q(50) / 4.0, audio_curve_q(100) / 4.0, vendor_curve_on ? ", the board's own curve" : "");
+	if (volume_offset_q) {
+		size_t used = strlen(buf);
+
+		if (used < len)
+			snprintf(buf + used, len - used, ", raised by %.2f dB (tv.conf volume_offset_db)", volume_offset_q / 4.0);
+	}
 	return buf;
 }
 
@@ -4740,6 +4769,7 @@ static int source_by_name(const char *w)
  *       volume_curve = builtin | vendor  the volume slider's curve: the HY310's (the
  *                               default), or the device's own from audio_config.ini in the
  *                               data directory (the L018's board sets it, 25.10.2026)
+ *       volume_offset_db = 0..9.5  the volume curve raised by this many dB, ending at 0 dB (default 0)
  *       under_page = black | off  what the video plane carries under an opaque page: a black
  *                               frame (the default, for the HY300PRO-G-EU's two columns), or
  *                               nothing (the HY320's board sets it, 01.11.2026)
@@ -4798,6 +4828,7 @@ struct conf {
 	bool edid_panel;	/* edid_prefer = panel (true) | file */
 	int source;		/* source = hdmi | client | auto (enum source) */
 	bool volume_vendor;	/* volume_curve = vendor (true) | builtin */
+	long volume_offset_q;	/* volume_offset_db, in quarter dB; 0 = none */
 	bool under_black;	/* under_page = black (true) | off */
 	char input[24];	/* --input; the input h713-pq is asked about */
 	char lut[160];		/* where h713-pq is told to write the LUT */
@@ -4853,6 +4884,7 @@ static void conf_read(struct conf *c)
 	c->edid_panel = false;
 	c->source = SOURCE_HDMI;
 	c->volume_vendor = false;
+	c->volume_offset_q = 0;
 	c->under_black = true;
 	snprintf(c->data, sizeof(c->data), "%s", PQ_DATA);
 	snprintf(c->calculator, sizeof(c->calculator), "%s", PQ_BIN);
@@ -4972,6 +5004,15 @@ static void conf_read(struct conf *c)
 			else
 				warn("%s:%u: volume_curve = \"%s\" unknown (builtin vendor) -- builtin stays",
 				     c->path, n, val);
+		} else if (!strcasecmp(key, "volume_offset_db")) {
+			char *end;
+			double db = strtod(val, &end);
+
+			if (end == val || *end || !(db >= 0 && db <= AUDIO_OFFSET_MAX_Q / 4.0))	/* "nan" fails every comparison */
+				warn("%s:%u: volume_offset_db = \"%s\" is not 0..9.5 dB -- no offset",
+				     c->path, n, val);
+			else
+				c->volume_offset_q = (long)(db * 4 + 0.5);
 		} else if (!strcasecmp(key, "under_page")) {
 			if (!strcasecmp(val, "black"))
 				c->under_black = true;
@@ -4981,7 +5022,7 @@ static void conf_read(struct conf *c)
 				warn("%s:%u: under_page = \"%s\" unknown (black off) -- black stays",
 				     c->path, n, val);
 		} else {
-			warn("%s:%u: unknown key \"%s\" -- ignored (start, state, preset, data, calculator, edid, edid_prefer, source, volume_curve, under_page)",
+			warn("%s:%u: unknown key \"%s\" -- ignored (start, state, preset, data, calculator, edid, edid_prefer, source, volume_curve, volume_offset_db, under_page)",
 			     c->path, n, key);
 		}
 	}
@@ -9152,8 +9193,9 @@ static void cmd_help(struct reply *r, const struct control *c)
 		  "  audio [on|off|auto]   audio: forced on, forced silent, or following the picture\n"
 		  "                        (default auto); without an argument: show it\n"
 		  "  volume [0..100]       volume on the stock curve (0 = the floor, 1 = -41 dB, 50 = -22 dB,\n"
-		  "                        100 = -9.5 dB; tv.conf volume_curve = vendor: the device's own,\n"
-		  "                        which status names): in the DSP where it mixes the device's own tones\n"
+		  "                        100 = -9.5 dB; tv.conf volume_curve = vendor: the device's own;\n"
+		  "                        tv.conf volume_offset_db raises either; status names the curve):\n"
+		  "                        in the DSP where it mixes the device's own tones\n"
 		  "                        (kernel 0176), else in the codec's DAC; without a number: show it\n"
 		  "  mute [on|off]         mute: the DSP master mute (HDMI and device sounds) and the codec's switch\n"
 		  "  resync                select the source again (S_INPUT 0 = SetSource HDMI-1)\n"
@@ -9836,6 +9878,7 @@ int main(int argc, char **argv)
 		snprintf(conf.calculator, sizeof(conf.calculator), "%s", o.calculator);
 	if (o.data)
 		snprintf(conf.data, sizeof(conf.data), "%s", o.data);
+	volume_offset_q = conf.volume_offset_q;
 	if (conf.volume_vendor) {
 		char why[240], curve[96];
 
@@ -9848,6 +9891,11 @@ int main(int argc, char **argv)
 			info("volume          the device's own curve (%s/%s): %s", conf.data, AUDIO_CURVE_FILE,
 			     audio_curve_text(curve, sizeof(curve)));
 		}
+	}
+	if (volume_offset_q && !vendor_curve_on) {
+		char curve[200];
+
+		info("volume          %s", audio_curve_text(curve, sizeof(curve)));
 	}
 	if (o.input)
 		snprintf(conf.input, sizeof(conf.input), "%s", o.input);

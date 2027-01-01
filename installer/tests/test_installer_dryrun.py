@@ -194,6 +194,7 @@ class NoMandatoryDumpOnOurLayout(unittest.TestCase):
     # of. Everything else about the test is unchanged; the directory it checks for is the
     # default one, which would appear in the working directory of the run.
     def test_no_mandatory_dump_on_our_layout(self):
+        support.need([fakedisk.IMAGES["hy310"]])
         support.need(fakedisk.NEEDS_V3 + (TOOL,))
         tmp = support.workdir(self)
         disk = fakedisk.make_v3_disk(os.path.join(tmp, "emmc-v3.img"))

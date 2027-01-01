@@ -624,6 +624,8 @@ def say_optional(tab, files, missing, where, absent, log=console):
             log.warn("%s: none of the %d files %s -- this firmware has no %s. They are not "
                      "installed, %s." % (group, len(whole), where, what, why))
         else:
+            if group == "wlan":          # part of a set is another chip's set (AIC8801 or AIC8800D80), not no Wi-Fi
+                why = "Wi-Fi support depends on the radio and its firmware revision"
             log.warn("%s: %d of %d files %s (%s) -- this firmware ships another %s set. "
                      "Those are not installed, %s."
                      % (group, len(out), len(whole), absent,

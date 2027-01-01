@@ -1,9 +1,16 @@
-# Wi-Fi: AIC8800D80 over SDIO
+# Wi-Fi: AIC8800D80 and AIC8801 over SDIO
 
 The AIC8800D80 gives the projector an access point or a station, chosen and configured in
 `/etc/h713/wifi.env` and brought up by `h713-wifi.service` - nothing to build for a channel or
 password change. The driver is out-of-tree: two modules (`aic8800_bsp`, `aic8800_fdrv`), built and
 vermagic-checked against the running kernel, installed next to the in-tree modroot rather than in it.
+
+**The AIC8801** is the radio of the HY300 T08 family (SDIO `5449:0145`, module AW869A). Until 25.12.2026 its firmware uploads
+completed and the first command timed out: the firmware asks a question at its start, a binding request, that the driver never
+answered. `mainline/patches/aic8800/` `0011` answers it, found and written by the owner of the T08 of issue #7
+([#31](https://github.com/well0nez/allwinner-h713-linux/pull/31)). On his unit: scan, WPA3 on 2.4 GHz, 1800 of 1800 pings in 30 minutes, a client on
+the access point. Not measured: 5 GHz in use, other boards with this chip. The AIC8800D80 never takes that path (the HY310 ran with it on
+31.12.2026).
 
 ## Driver
 
@@ -59,7 +66,8 @@ The same chip, the same module family, one more UART. What ships:
   the HY310 with the remote connected, 97 of 97 1400-byte pings and 8 MiB in 3.5 s over Wi-Fi.
 - **The stock remote.** BLE HID (`1d5a:c081`). `h713-remote-pair` pairs it: hold Left + Right until the
   LED blinks, the unit `h713-remote-pair.service` scans and bonds. After that it reconnects on any key
-  press, also after a reboot. It remembers one box only, and Left + Right drops its key: paired with another
+  press, also after a reboot. With no remote bonded the unit searches steadily for five minutes and then 6 seconds in every 20, because
+  a search takes the antenna from the access point ([h713-remote-pair](../tools/h713-remote-pair.md)). It remembers one box only, and Left + Right drops its key: paired with another
   box since, or put into pairing mode here, the remote no longer matches the bond this box keeps. Measured on
   the HY300PRO-G-EU (btmon, 20.10.2026): a remote that wakes with a valid bond sends a directed advert
   (`ADV_DIRECT_IND`, no data); in pairing mode it sends `ADV_IND` with flags 0x05 (LE Limited Discoverable).

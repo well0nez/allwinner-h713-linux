@@ -272,6 +272,10 @@ static void handle(int k)
 		}
 		return;
 	}
+	if (k == KE_LAUNCHER) {
+		quit = 1;			/* the key that opens the launcher closes the page into it: exit 0 like Back at the top */
+		return;
+	}
 	if (k >= KE_VOL_UP) {
 		if (rows_hotkey(k))
 			dirty |= D_RIGHT;
@@ -294,6 +298,17 @@ static void handle(int k)
 		keys_slider(k);
 		break;
 	}
+}
+
+/* What is not selected is drawn as dim as the launcher draws its other entries: osd.conf `dim` (h713-osd's range 0.3..0.94; the default of
+ * libh713osd, the mock-up's 0.42, when the file does not say). One setting for both pages, a board's own in its osd.conf. */
+static void dim_load(void)
+{
+	char val[32];
+	double x;
+
+	if (conf_get(etc("osd.conf"), "dim", val, sizeof(val)) && (x = atof(val)) >= 0.3 && x <= 0.94)
+		osd_dim = (float)x;
 }
 
 static const char *env(const char *name, const char *def)
@@ -373,6 +388,7 @@ int main(int argc, char **argv)
 	patience = atoi(env("H713_SETTINGS_PATIENCE", "10"));
 	snapdir = env("H713_SETTINGS_SNAP", "");
 
+	dim_load();
 	rows_init();
 	for (int i = 0; area && i < nareas; i++)
 		if (!strcasecmp(areas[i].name, area))

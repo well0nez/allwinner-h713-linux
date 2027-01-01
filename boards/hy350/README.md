@@ -1,7 +1,7 @@
 # HY350
 
-An H713 projector we know only from its stock firmware image. Nobody working on this repository has
-one in hand; nothing of ours has ever run on it.
+An H713 projector we know from its stock firmware image, and from one owner's retail unit with this silkscreen (below). Nobody
+working on this repository has one in hand; no image of ours was ever built for it.
 
 | | |
 |---|---|
@@ -37,6 +37,22 @@ unpacked into `installer/tests/fixtures/images/hy350.json` (package A1) and writ
   `bootloader_a/_b` as on the HY310.
 - **Identification** - the HY350 and the HY300 T08 share the ADT-3 build fingerprint and the same
   `database.TSE`; only the `scp`/`u-boot`/`dtb` digests and the two version strings tell them apart.
+
+## A retail unit: "Magcubic HY320 LCD Projector" with `HY350_QZ713_V2`
+
+Reported by Fiooodooor (pull request #30, 12.2026), on one unit. He suspects a hardware fault in its memory, and its UART pads are
+damaged, so every result with the eMMC stands under that reservation.
+
+| | |
+|---|---|
+| Marking | `HY350_QZ713_V2` on the circuit board; sold as an HY320. Whether it is the board of the stock image above is open: no dump, no identification row |
+| SoC, RAM | H713 (`soc=00001860` over FEL); four DDR3 packages, consistent with Samsung K4B2G0846C, 1 GiB class |
+| eMMC | package consistent with Samsung KLM8G1GEND-B031 (8 GB). Never came up: `mmc0: Card stuck being busy!`, `Failed to initialize a non-removable card`, with the eight-bit settings as well as with one bit and a limit of 400 kHz. Cause open, the part is suspected |
+| Panel | flex `FPC-FJ035FHD01-V3_A`; no picture was seen on it |
+| Radio | AIC8800D80 U02 over SDIO (`c8a1:0082`, `c8a1:0182`); Wi-Fi and ssh worked |
+| What ran | Linux 6.18.38 with Debian 13 from RAM over FEL, his own adaptation of the HY320 build; the lamp stayed off on purpose |
+
+Nothing here changes the state of the board: the eMMC of a second unit would show whether the fault is that unit's.
 
 ## What we do not know
 

@@ -812,7 +812,20 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       Timeout-Fall aus `0352` (beide brauchen einen Testhaken), Neuaufbau der eMMC nach einem Lesefehler (`0353`), `0359` (kein X1BQ hier),
       die Stoß-Erkennung von `h713-keystone` bei einer echten Lageänderung (nur Host-Test; Stöße selbst sind am Gerät gemessen).
       Offen, klein: startet ein Programm, bevor je eine HDMI-Quelle da war, meldet der Treiber "converter: still on bypass ... the picture is
-      green" (nachgestellt); die später gesteckte Quelle hat richtige Farben. Ohne Signal soll die Meldung schweigen oder das sagen.
+      green" (nachgestellt); die später gesteckte Quelle hat richtige Farben. **01.01.2027:** der Text sagt das jetzt (`0360`, übersetzt, nicht gelaufen).
+- [ ] 2.156 **Kodi mit dem Fence-Fix im Abbild (`rootfs/kodi/`, Issue #24).** Debians Kodi 21.2 verliert bei der Wiedergabe über VA-API je erneut
+      gezeigtem Bild ein DRM-Syncobj. HY310, 01.01.2027: +34,6/s mit Debians Paket, 0,0/s mit dem Fix (45 s; Pause, Springen, HEVC ebenso).
+      `kodi-bin` wird aus Debians Quellpaket mit einem Patch gebaut (`build-all.sh` Schritt 6e). **Nicht gemessen:** acht Stunden am Stück, L018.
+      Bringt Debian ein neues Kodi, bleibt der Abbild-Bau stehen: `KODI_VER` nachziehen und prüfen, ob der Patch noch nötig ist.
+- [x] 2.157 (erledigt 01.01.2027, HY310, drei Starts) **Gerät ohne HDCP-2.2-Schlüssel: kein HDMI-Treiber, kein `h713-tv`, kein Launcher.** `h713-hdcp-key` endete
+      mit Fehler, systemd lässt dann `ExecStartPost` aus, und sonst lädt den Treiber beim Start niemand. Souks' Protokoll vom 23.11. (#11) zeigt genau das
+      (`item 'hdcpkeyV22' not found`); `test1` bis `test4` haben den Fehler. Nachgestellt mit leerem Speicher: altes Skript ohne Treiber und ohne `h713-tv`, neues
+      Skript mit beidem, mit echtem Schlüssel wie vorher. Dass seine Wand deshalb schwarz war, ist damit nicht gesagt: auch das Logo aus U-Boot fehlte.
+      Dazu: das Skript stoppte fest `h713-tv@video1`; die Nummer wechselt (HY310 am 01.01.: `video3`). Offen, klein: von Hand neu laden geht nicht ("Module is in use").
+- [ ] 2.158 **`h713-remote-pair watch` sucht nach fünf Minuten nur noch in Intervallen** (6 s in je 20 s; 01.01.2027, smj-0712s Messung in #31: der eigene
+      Zugangspunkt war bei Dauersuche in 10 von 32 Suchläufen zu sehen, ohne sie in 31 von 32). Tests auf dem PC grün. HY310, 01.01.2027: gekoppelt
+      während der Intervalle, beim ersten Versuch, 4,7 s von gefunden bis verbunden (Marco: "dauert dann immer n bisschen, aber es klappt"; die Wartezeit davor
+      nicht gemessen). **Offen:** der Zugangspunkt auf einem Gerät ohne Bluetooth-Fernbedienung (T08, #7).
 
 ## 3 Geparkt — mit Wiedereinstiegsbedingung
 
@@ -1146,6 +1159,20 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       `arbeit/installer-reinstall-projekt-20261201/BERICHT.md`):** Ursache nachgestellt und behoben: `_board_from_dump()` übernahm die
       Project-ID des Vollabzugs nicht (TEST-Abbild über unser Layout mit Vollabzug im `--dump`-Ordner), dazu `fmacfw_patch.bin` in
       der AIC8801-Liste (gilt auch für 4.17). Tests grün, an keinem Gerät gemessen. **Offen:** Antwort, test3, sein Lauf.
+- [ ] 4.22 **Geräte-Profile Januar 2027** (Marco, 01.01.2027: Profil für jedes sauber belegte Gerät, Testabbild nur für die, die testen wollen; Zweig
+      `versuch/profile-januar`). Drin: T08 `fw20241211` (PR #28, catalinb13), T08 `fw20241225` (#23, AiSchwarz; DRAM des T08, Display-Firmware und Tabelle des
+      HY300 Pro, darum dessen Gerätebaum), Steckbrief `ta033-v1.7-38f4` (PR #29, ohne Profil, Speicherwerte unsicher), Abschnitt in `hy350` (PR #30).
+      **Offen:** #13 (eMMC-Größe und `REPORT.txt` fehlen, am 01.12. erbeten), #25 (zweites HY320 mit 14 942 208 Sektoren: `identify`-Zeile fehlt, er will
+      sie lesen), PR #28: welcher Funkchip (AIC8800D80 laut Text, die Familie hat AIC8801). Nichts davon ist auf einem dieser Geräte gelaufen.
+- [ ] 4.23 **LCD_2C_713_5755A, "HY300 PRO+ X1BQ" (calumchisholm, Issue #16) als eigenes Board** (Marco 01.12.2026; gebaut 01.01.2027, Zweig `versuch/profile-januar`):
+      Profil, Board-Ordner, Kernel `0361`, U-Boot-Grundkonfiguration mit PH15/PH8/PH9 hinter einem Board-Schalter (Fork-Zweig `versuch/lcd-2c-713-5755a`,
+      `0137a74c4a3`), Power-Taste seiner Fernbedienung (`0x00a8`) für alle. Aus PR #19/#20 die Schalter `launcher_keys`, `volume_offset_db`, `dim`,
+      `HOSTNAME_PRETTY`, `at_start`, alle ohne Wirkung, solange ein Board sie nicht setzt. Nicht übernommen: die Treiberstärke aus `u-boot#3` (zwei statt
+      vier Bit je Pin, traf PH4, PF3 und PB2). `hy310`, `hy200_qz713df_a1` und `hy300_2023` sind Objekt für Objekt gleich bis auf die Tastentabelle.
+      HY310, 01.01.2027: die Programme mit den nicht gesetzten Schaltern verhalten sich wie vorher (Launcher, Lautstärkekurve, Einstellungsseite Bild für Bild,
+      Kodi; Marco an der Wand: "alles wie immer"). TEST-Abbild `v0.97.2-x1bqtest1` gebaut. **Offen:** sein Lauf, die Schalter mit gesetzten Werten,
+      die neue Tastentabelle im Power-Gate auf einem Gerät von uns (kommt mit der Abnahme des Release), der weiße Schirm (#22).
+      Beantwortet, ohne ihn: seine display.bin `4628cbaf` hat im Fork längst eine Zeile ("HY300 Pro+ 2025 (LPDDR3)").
 
 ## 5 Installer und Werkzeuge
 

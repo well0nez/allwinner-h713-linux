@@ -51,6 +51,11 @@ reads `[Volume] volume_curve` of the device's own `audio_config.ini`, which the 
 100 (-12.5 dB at 50), and the DSP ends at 0 dB; in a hearing test on 25.10.2026 0 dB through its speaker was "completely ok"
 and nothing rattled (`doku/220`). Every other board keeps the built-in curve unchanged.
 
+**A raise on top of either curve.** Both curves stop at -9.5 dB, and with the fan running that can be quiet. `tv.conf` `volume_offset_db = N`
+(0..9.5, default 0) lifts the whole curve by N dB, but never above 0 dB; the floor and a curve value above 0 stay. The stock curve has 9.5 dB of headroom (its top is -9.5 dB, so 9.5 puts the top at 0 dB and 7.5 at -2 dB); a curve that is already nearer to 0 dB, such as the L018's own, has less, and the top positions of the slider then share 0 dB. A board sets it with
+`VOLUME_OFFSET_DB` in its `board.env` or `variant.env`. The speaker's and amplifier's own limit is not known: raise it in small steps and listen
+for distortion or a rattling cabinet.
+
 ## Acceptance
 
 Acceptance testing completed **08.09.2026, 22:05** (kernel patch series 110): a cold start patches and

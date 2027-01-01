@@ -12,7 +12,9 @@ Layout (doku/68): slots of 4 KiB, every item twice (original + copy).
                   actual_len u32 | data[3072] | crc u32          = 3176 bytes
   data:           name[64] | len u32 | 0x10000001 | 1 | payload[len]
 
-  h713-hdcp-key            set the key and load the driver
+  h713-hdcp-key            set the key and load the driver; a device without the
+                           key (some were never given one) gets the driver without
+                           it: HDMI works, only HDCP 2.2 sources do not. Exit 0
   h713-hdcp-key --check    only search and check, write nothing
   h713-hdcp-key --bind DEV the driver is loaded and DEV unbound (h713-mips-restart
                            after a new start of the MIPS): bind DEV while the key
@@ -145,10 +147,17 @@ def main():
     except OSError as e:                # a read error on the eMMC is "no key", not a crash (TODO 5.14 U5)
         nutz, grund = None, "Secure Storage not readable: %s" % (e.strerror or e)
     if nutz is None:
-        sag("ERROR: " + grund)
+        sag(("ERROR: " if geraet or nur_pruefen else "no HDCP 2.2 key: ") + grund)
         if geraet:                      # the picture without the 2.2 key rather than none
             return 3 if binden(geraet) else 1
-        return 1
+        if nur_pruefen:
+            return 1
+        # At boot nothing else loads the driver (modprobe.d keeps udev off it), and without it there is no
+        # /dev/video1 and no h713-tv: an HY300 without the key had neither HDMI nor its programs (issue #11).
+        if not modul_geladen():
+            subprocess.run(["modprobe", MODUL], check=True)
+            sag("driver loaded without the HDCP 2.2 key")
+        return 0
     if nur_pruefen:
         sag("check passed - nothing written")
         return 0
@@ -178,8 +187,9 @@ def main():
         if modul_geladen():
             # Only when reloading by hand: at boot h713-tv is not running
             # yet, and the driver is loaded here for the first time.
+            # (the number of its video device changes from boot to boot: HY310, video3 on 01.01.2027)
             sag("driver is already running - stopping h713-tv and reloading it")
-            subprocess.run(["systemctl", "stop", "h713-tv@video1.service"],
+            subprocess.run(["systemctl", "stop", "h713-tv@*.service"],
                            check=False)
             subprocess.run(["modprobe", "-r", MODUL], check=True)
         subprocess.run(["modprobe", MODUL], check=True)

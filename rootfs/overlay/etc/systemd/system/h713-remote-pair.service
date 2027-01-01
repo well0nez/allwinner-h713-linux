@@ -1,5 +1,5 @@
 [Unit]
-Description=H713 remote control: keep the stock BLE remote bonded (reconnects it; scans only while none is bonded)
+Description=H713 remote control: keep the stock BLE remote bonded (reconnects it; searches only while none is bonded, after five minutes in intervals)
 After=bluetooth.service h713-bluetooth.service
 Requires=bluetooth.service
 

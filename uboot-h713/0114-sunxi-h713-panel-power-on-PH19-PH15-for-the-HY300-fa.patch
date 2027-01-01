@@ -1,0 +1,116 @@
+From 4cdb86eb6f3dd73d61c0b1448e69f55a9e529387 Mon Sep 17 00:00:00 2001
+From: well0nez <8986239+well0nez@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 15:26:00 +0100
+Subject: [PATCH 114/116] sunxi: h713: panel power on PH19/PH15 for the HY300
+ family, not PF6
+
+The owner of the HY300 in issue #11 has a lit but black wall although the
+project id, the timing and the AFBD words are right (test3, 02.12.2026).
+His stock device tree (boot package, 68011339...) names panel_power_en
+PH19, panel_gpio_0 PH16, panel_gpio_1 PH15 and panel_bl_en PB5, and uses
+PF6 as the SD card detect. The stock trees of the HY300 T08 name the same.
+For project 0x34 this port drove PF6 and PH16 only, which are board B's
+lines; PH19 and PH15 stayed at their reset default.
+
+CONFIG_H713_PANEL_PH19_PH15 gives such a board the lines the HY320 path
+already drives and leaves PF6 alone. It is set for hy300_2023 only: the
+HY300 T08 shows its picture without it (issue #7), and that is not
+understood, so its configuration stays as it is until this has run.
+
+Not run on a board.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ arch/arm/mach-sunxi/Kconfig     | 12 ++++++++++++
+ arch/arm/mach-sunxi/h713_mips.c | 19 +++++++++++++++----
+ configs/hy300_2023_defconfig    |  1 +
+ 3 files changed, 28 insertions(+), 4 deletions(-)
+
+diff --git a/arch/arm/mach-sunxi/Kconfig b/arch/arm/mach-sunxi/Kconfig
+index 6b7237b2f01..41e3c27e134 100644
+--- a/arch/arm/mach-sunxi/Kconfig
++++ b/arch/arm/mach-sunxi/Kconfig
+@@ -137,6 +137,18 @@ config H713_BOARD_HY320
+ 	  (on this board the SD card detect) and PH8/PH9 (no panel_gpio_2/3
+ 	  in its tree) are left alone. Everything else is the HY310 path.
+ 
++config H713_PANEL_PH19_PH15
++	bool "H713: panel power on PH19 and PH15, not PF6 (HY300 family)"
++	depends on MACH_SUN50I_H713 && !H713_BOARD_L018 && !H713_BOARD_HY320
++	help
++	  For a 720p board (project 0x34) whose stock device tree names
++	  panel_power_en PH19, panel_gpio_0 PH16 and panel_gpio_1 PH15 and
++	  uses PF6 as the SD card detect. Without this option project 0x34
++	  drives PF6 and PH16 only, which is what board B (HY200 QZ713DF A1)
++	  needs. With it the panel sequence drives PH19 and PH15 and leaves
++	  PF6 alone. Read off stock trees (HY300 T08, HY300 of 2023-12); not
++	  yet run on a board.
++
+ config DRAM_SUN50I_A133
+ 	bool
+ 	help
+diff --git a/arch/arm/mach-sunxi/h713_mips.c b/arch/arm/mach-sunxi/h713_mips.c
+index bdb50ace05a..52169714b25 100644
+--- a/arch/arm/mach-sunxi/h713_mips.c
++++ b/arch/arm/mach-sunxi/h713_mips.c
+@@ -5824,6 +5824,14 @@ static int h713_disp_stock_panel_power(void)
+ 	 */
+ 	sunxi_gpio_set_pull(reset, SUNXI_GPIO_PULL_DOWN);
+ 	printf("H713 panel: HY320 - PF6 left alone (its SD card detect)\n");
++#elif defined(CONFIG_H713_PANEL_PH19_PH15)
++	/*
++	 * A 720p board of the HY300 family whose stock tree names the same
++	 * lines as the HY320's: panel_power_en is PH19, driven below, and PF6
++	 * is the SD card detect. Left alone, as its stock firmware leaves it.
++	 */
++	sunxi_gpio_set_pull(reset, SUNXI_GPIO_PULL_DOWN);
++	printf("H713 panel: PF6 left alone (the SD card detect here)\n");
+ #else
+ 	sunxi_gpio_set_pull(power, SUNXI_GPIO_PULL_DOWN);
+ 	sunxi_gpio_set_pull(reset, SUNXI_GPIO_PULL_DOWN);
+@@ -5857,10 +5865,11 @@ static int h713_disp_stock_panel_power(void)
+ 	 * at all, and the image came up minutes late and then flickered away.
+ 	 * Panel power is not something to leave to a pin's reset default.
+ 	 */
+-	if (h713_disp_panel == &H713_PANEL_CFG_0X30) {
++	if (h713_disp_panel == &H713_PANEL_CFG_0X30 ||
++	    IS_ENABLED(CONFIG_H713_PANEL_PH19_PH15)) {
+ #ifdef CONFIG_H713_BOARD_L018
+ 		static const u8 pins[] = { 19, 15, 8 };	/* PH9 stays low */
+-#elif defined(CONFIG_H713_BOARD_HY320)
++#elif defined(CONFIG_H713_BOARD_HY320) || defined(CONFIG_H713_PANEL_PH19_PH15)
+ 		/*
+ 		 * The HY320's stock trees (U-Boot's and the kernel's, tvtop@
+ 		 * 5700000) name four lines, <&pio bank pin flags>:
+@@ -5871,7 +5880,9 @@ static int h713_disp_stock_panel_power(void)
+ 		 * and no panel_gpio_2/3. Its stock U-Boot asks for exactly
+ 		 * panel_power_en, panel_gpio_0..3 and panel_bl_en (0x4a022ea6
+ 		 * ..0x4a022f1e) and drops the ones the tree lacks, so PH8 and
+-		 * PH9 are never driven under stock. Here neither.
++		 * PH9 are never driven under stock. Here neither. The stock
++		 * trees of the HY300 family (CONFIG_H713_PANEL_PH19_PH15)
++		 * name the same four and no others.
+ 		 */
+ 		static const u8 pins[] = { 19, 15 };
+ #else
+@@ -5888,7 +5899,7 @@ static int h713_disp_stock_panel_power(void)
+ #ifdef CONFIG_H713_BOARD_L018
+ 		printf("H713 panel: vendor panel lines PH19/PH15/PH8 "
+ 		       "driven high, PH9 low (PH_DAT=%08x)\n", readl(H713_PH_DATA));
+-#elif defined(CONFIG_H713_BOARD_HY320)
++#elif defined(CONFIG_H713_BOARD_HY320) || defined(CONFIG_H713_PANEL_PH19_PH15)
+ 		printf("H713 panel: vendor panel lines PH19/PH15 driven high, "
+ 		       "PH8/PH9 left alone (PH_DAT=%08x)\n", readl(H713_PH_DATA));
+ #else
+diff --git a/configs/hy300_2023_defconfig b/configs/hy300_2023_defconfig
+index 98db8c18c29..0f31a7db166 100644
+--- a/configs/hy300_2023_defconfig
++++ b/configs/hy300_2023_defconfig
+@@ -57,6 +57,7 @@ CONFIG_DRAM_SUNXI_TPR11=0x44440000
+ CONFIG_DRAM_SUNXI_TPR12=0x00005555
+ CONFIG_DRAM_SUNXI_TPR13=0xb4016103
+ CONFIG_MACH_SUN50I_H713=y
++CONFIG_H713_PANEL_PH19_PH15=y
+ CONFIG_H713_POWERON_LIGHT_FAN=y
+ CONFIG_H713_MIPS_BOOT=y
+ CONFIG_SUNXI_DRAM_H713_DDR3_STOCK=y

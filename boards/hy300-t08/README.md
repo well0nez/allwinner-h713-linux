@@ -1,20 +1,21 @@
 # HY300 T08
 
 An H713 projector known from its stock firmware image and, since 31.10.2026, from the eMMC dump of its first owner
-(issue #7). Nobody working on this repository has one in hand; nothing of ours has ever run on it.
+(issue #7), who has run our TEST image since 04.11.2026. Nobody working on this repository has one in hand. Two more units,
+both sold as "HY300Pro", joined on 01.01.2027 (issue #23, pull request #28).
 
 | | |
 |---|---|
-| Status | **profile-only** - a complete description, no device run; a TEST image can be built since 03.11.2026 |
+| Status | **profile-only** as a board; the variant `unit202311` is **partial**: its TEST image boots to the launcher (04.11.2026), remote and, with the correction of 25.12.2026, Wi-Fi work |
 | Verified by | nobody |
-| Profile | `installer/h713/profiles/hy300_t08.py`, three variants: `ota20240419` (the stock OTA image), `unit202311` (the issue #7 unit), `fw20250221` (the issue #10 unit, eMMC 14 942 208 sectors) |
+| Profile | `installer/h713/profiles/hy300_t08.py`, five variants: `ota20240419` (the stock OTA image), `unit202311` (the issue #7 unit), `fw20250221` (the issue #10 unit, eMMC 14 942 208 sectors), `fw20241211` (pull request #28, the same small eMMC), `fw20241225` (issue #23, the HY300 Pro's display firmware) |
 | Image | TEST only, per variant: `release/build-all.sh --board hy300-t08 --variant unit202311` (or `fw20250221`) `--test-image --version vX.Y`; published as pre-releases for their owners (`hy300-t08-test1`, 04.11.2026) |
-| Kernel DTB | `sun50i-h713-hy300-t08` (kernel 0349, 03.11.2026): the HY300 Pro's tree with the "ADT-3 2024" firmware's elog and AFBD handoff words from the HY320; built with dtc, never booted |
-| U-Boot base | `hy300_t08_defconfig` (fork `h713-hy310`, mirror `uboot-h713/0111`, 03.11.2026): `hy300_pro_defconfig` with this board's DRAM block at 640 MHz, its tree and its identification string; builds (release, installer), never run |
+| Kernel DTB | `sun50i-h713-hy300-t08` (kernel 0349, 03.11.2026): the HY300 Pro's tree with the "ADT-3 2024" firmware's elog and AFBD handoff words from the HY320; booted on the issue #7 unit. `fw20241225` takes the HY300 Pro's own tree, because it runs that board's display firmware; not run |
+| U-Boot base | `hy300_t08_defconfig` (fork `h713-hy310`, mirror `uboot-h713/0111`, 03.11.2026): `hy300_pro_defconfig` with this board's DRAM block at 640 MHz, its tree and its identification string; its SPL trains the DRAM of the issue #7 and #10 units (over FEL), the release build runs on the former |
 | DRAM | DDR3 (type 3), 640 MHz, 1 GiB; the HY350 family's block (`tpr0..tpr2` 0x4a2195 / 0x2423190 / 0x8b061) |
-| Panel | 1280×720, single port, 62 MHz, declared project id `0x34`; display firmware "ADT-3 2024" (`22a7df11...`), the HY350's and HY320's |
-| Wi-Fi | **AIC8801** (SDIO `5449:0145`), not the AIC8800D80 of the other boards; its firmware set lies at the root of `vendor:/etc/firmware/` and `h713-extract` takes it since 03.11.2026 |
-| Stock | ADT-3 build 6245789: the OTA of 2024-04-19 (Android 10, U-Boot 2024-04-15, ARISC 2024-04-19), the issue #7 unit's 2023-11 boot package under a 2024-07 Android 11 userland, or the issue #10 unit's 2023-08 package under a 2025-02 Android 11 userland |
+| Panel | 1280×720, single port, 62 MHz, declared project id `0x34`; display firmware "ADT-3 2024" (`22a7df11...`), the HY350's and HY320's; on `fw20241225` the HY300 Pro's (`cf9649bc...`) |
+| Wi-Fi | **AIC8801** (SDIO `5449:0145`), not the AIC8800D80 of the other boards; its firmware set lies at the root of `vendor:/etc/firmware/` and `h713-extract` takes it since 03.11.2026. Works since the driver answers the firmware's binding request (`mainline/patches/aic8800/` 0011, found by the issue #7 owner, pull request #31). The radio of `fw20241211` is named AIC8800D80 in its pull request; asked, not answered |
+| Stock | ADT-3 build 6245789: the OTA of 2024-04-19 (Android 10, U-Boot 2024-04-15, ARISC 2024-04-19), the issue #7 unit's 2023-11 boot package under a 2024-07 Android 11 userland, the issue #10 unit's 2023-08 package under a 2025-02 Android 11 userland, and two packages of 2024 under userlands of 2024-12 |
 
 ## Where the facts come from
 
@@ -38,9 +39,18 @@ An H713 projector known from its stock firmware image and, since 31.10.2026, fro
   (T22708; `UDISK` 7095296+7846879): the first H713 board below 15 269 888. His `h713-extract` package line of 10.11.2026
   gave `monitor`, `optee` and the `dtb` size; it prints no size for `u-boot` and `scp`, those stay the family's. He has the
   stock IR remote, ADB and a `dd` of the whole eMMC.
+- **fw20241211** - pull request #28 (catalinb13, 24.12.2026), from his full backup: U-Boot `2018.05-00020-g140562e` of 2024-04-22,
+  ARISC of 2024-05-21, `monitor`, `optee` and device tree the OTA's, `super` of 2 GiB (4 194 304 sectors, the HY300 Pro's size) on
+  an eMMC of 14 942 208 sectors. Its drive came up over FEL. His `display.bin` hash is not quoted; the pull request names the T08's.
+- **fw20241225** - issue #23 (AiSchwarz, 04.12.2026), his identify row and `h713-extract` report over a full dump: U-Boot
+  `2018.05-00024-g98b21f1` of 2024-09-13, ARISC of 2024-11-14, a device tree of its own (`638202bc...`, 71 680 B). The DRAM block is
+  the T08's word for word; the display firmware, `mips/` in both bootloader slots and the partition table are the HY300 Pro's of
+  issue #1. An AIC8801 by its firmware set. The silkscreen is not known, so that it is this circuit board is an inference from the DRAM.
+- **A unit without a variant yet** - issue #13 (sold as HY300Pro): the OTA's U-Boot and device tree with an ARISC of 2024-04-20
+  (`scp` `2a56c4e6...`). Its eMMC size and package report are asked for; the installer refuses it until then.
 - **DRAM** - the 24 words at `boot0_sdcard.fex+0x38`, the same on his LBA 16. `uboot.config` and `hy300_t08_defconfig`
   carry them with the `para2`/`tpr13` pair every defconfig of the fork uses (what the HY310 runs; his LBA 16 has the
-  unpatched image form, his LBA 256 the patched pair). Whether our SPL trains this board's DRAM: not measured.
+  unpatched image form, his LBA 256 the patched pair). Our SPL trains it on two units (issues #7 and #10).
 - **Panel** - `Reserve0.fex:panel_config.ini`: project id `0x34`, 1280×720 single port, htotal 1360, vtotal 760,
   62 000 000 Hz, hsync 20, vsync 2, hbp 40, vbp 20, both syncs active low, PWM channel 5 at 40 kHz (the HY300 Pro's
   lamp words). The display firmware is the HY320's: its row in `h713_mips.c` and its elog/handoff values (0335) apply.
@@ -58,17 +68,16 @@ An H713 projector known from its stock firmware image and, since 31.10.2026, fro
 
 ## What we do not know
 
-- whether our SPL trains this board's DRAM, and whether the display firmware drives the panel from our chain (project
-  `0x34` with the "ADT-3 2024" firmware has never been run by us; the HY320 runs that firmware with `0x30`)
+- whether `fw20241225` runs with the HY300 Pro's tree on the T08's U-Boot: both exist, the combination has never run
+- why the issue #7 unit shows its picture although U-Boot does not drive the panel lines PH19 and PH15 its stock tree names
+  (issue #11: the HY300 2023 with the same circuit board stayed black without them)
 - whether this board's panel block needs the HY320's three DE words (`0x058c0000` bit 28, `0x051c0014`, `0x051c0028`)
   for the video plane; the tree names no mix window
-- whether the AIC8801 comes up with our driver and his firmware set (the driver knows the chip; not measured)
 - the HDMI socket's receiver port (`allwinner,hdmi-port` is not set: port 0)
 - which of his two boot packages his unit starts; his boot0 training clock in practice
 
 ## What it would take to move this board forward
 
-A TEST image of `unit202311` over FEL, from RAM, nothing written to the eMMC: `h713-fel` is not available on stock,
-so FEL is reached with `adb reboot efex` (as on the HY320). The owner sees the wall and, if Wi-Fi comes up, ssh;
-without a UART and without a remote there is no other channel. A green run makes the variant `partial` (TEST image
-boots), as the HY320 is; `verified` needs a reported run of a release build.
+`unit202311`: a TEST image with the Wi-Fi correction, so that its owner can report a complete run; `verified` needs a reported
+run of a release build. The other units: a TEST image for whoever wants to run one, over FEL (`adb reboot efex`), with their
+full dump as the way back.

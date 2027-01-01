@@ -44,14 +44,14 @@ that the page maps and draws into, and `page show X Y W H` names the rows that a
 before it answers. The connection is the page's life: it ends, and the page is gone. The text is libh713osd's `osd_text`; the face
 (Quicksand Medium, the `desktop` profile's `fonts-quicksand`) must be there - a page without words is not opened. The page is opened **before** it takes the
 remote: when h713-osd cannot show it (no signal, not running) it does not open - nobody is deaf to a page nobody sees.
-A row that changed is drawn alone and only its rectangle is shown.
+A row that changed is drawn alone and only its rectangle is shown. What is not selected (areas, rows, options) is drawn at the opacity of `osd.conf` `dim`, the launcher's setting (default 0.42; a board sets it with `OSD_DIM`), so the two pages agree.
 
 **The remote.** The launcher starts its entries detached and lets go of the remote's devices, so the page opens them
 itself - the Bluetooth remote (`1d5a:c081`) and the IR receiver (`sunxi-ir`), as h713-keys finds them - and holds them
 alone (`EVIOCGRAB`) while it is open: Kodi under cage gets nothing from the navigation. h713-keys and h713-power see nothing
 meanwhile, so the keys that matter are done here: volume (`volume_step` of `keys.conf`; louder and quieter lift a mute),
 mute and the focus keys by the same commands as the rows, and a Power press goes to h713-power as the datagram h713-keys
-sends (`/run/h713-power.sock`, `down`) after the remote is given back; h713-power then starts the press itself, so a 3 s hold still powers off. Home and Back at the top close the page; so does
+sends (`/run/h713-power.sock`, `down`) after the remote is given back; h713-power then starts the press itself, so a 3 s hold still powers off. Home and Back at the top close the page, and so does a launcher key other than Home (`launcher_keys` of `keys.conf`, e.g. a source key on `KEY_RECORD`), which ends like Back at the top so that the launcher opens again; so does
 `--idle` seconds (default 120) without a key, and a signal that goes (the page cannot be seen any more). A device that cannot
 be held means no page: a page whose keys Kodi shares is worse than none.
 

@@ -300,6 +300,7 @@ Umgedreht aus den Zitaten in `docs/` und den Wurzeltexten: wer wissen will, wohe
 | [`227-hy320-bild-ohne-mips-und-erster-standby-protokoll-20261102.md`](227-hy320-bild-ohne-mips-und-erster-standby-protokoll-20261102.md) | Protokoll | 2026-11-02 | 227 HY320: Bild ohne display.bin, und der erste Standby über crust - Protokoll | 1 |
 | [`228-schritt3-messung-0336-hy310-geu-protokoll-20261103.md`](228-schritt3-messung-0336-hy310-geu-protokoll-20261103.md) | Protokoll | 2026-11-03 | 228 - Messung Schritt 3: minpeters 0336 (DDC-Porttabelle), `h713-tv`-Tabelle und `h713-mode` an HY310 und HY300PRO-G-EU (03.11.2026) | 2 |
 | [`229-handoff-issues-testabbilder-20261110.md`](229-handoff-issues-testabbilder-20261110.md) | Handoff | 2026-11-10 | 229 - Handoff 10.11.2026: die Issue-Runde (#4 bis #10), drei TEST-Abbilder, was offen ist | - |
+| [`230-handoff-jahreswechsel-20270101.md`](230-handoff-jahreswechsel-20270101.md) | Handoff | 2027-01-01 | 230 - Handoff 01.01.2027: der Testtag am HY310, die Etappen 1 bis 3 vor `v0.98-beta`, was offen ist | - |
 | [`30-uboot-aenderungen.md`](30-uboot-aenderungen.md) | Analyse |  | Unsere U-Boot-Änderungen | 2 |
 | [`40-display.md`](40-display.md) | Analyse |  | Der Display-Pfad | 8 |
 | [`50-befehle.md`](50-befehle.md) | Analyse |  | Befehlssammlung | 4 |
@@ -456,7 +457,7 @@ Umgedreht aus den Zitaten in `docs/` und den Wurzeltexten: wer wissen will, wohe
 
 ## 3 Eintraege, die niemand zitiert
 
-58 von 288 (ohne die 84 Nachtlog-Seiten, die als Belege nicht zitiert werden muessen). Das ist kein Vorwurf - ein Journal darf Material tragen, das nie in eine Doku geflossen ist. Es ist die Liste, auf die man schaut, wenn man etwas als ueberholt markieren will; was oben in der Datei bereits einen Ueberholt-Marker traegt, ist mit (ueberholt) gekennzeichnet.
+59 von 289 (ohne die 84 Nachtlog-Seiten, die als Belege nicht zitiert werden muessen). Das ist kein Vorwurf - ein Journal darf Material tragen, das nie in eine Doku geflossen ist. Es ist die Liste, auf die man schaut, wenn man etwas als ueberholt markieren will; was oben in der Datei bereits einen Ueberholt-Marker traegt, ist mit (ueberholt) gekennzeichnet.
 
 * `01-arbeitsbereich.md` (ueberholt)
 * `104-plan-standby-stufe2.md` (ueberholt)
@@ -508,6 +509,7 @@ Umgedreht aus den Zitaten in `docs/` und den Wurzeltexten: wer wissen will, wohe
 * `221-nachtpakete-integration-geu-messung-protokoll-20261026.md`
 * `226-hy320-crust-von-linux-geladen-protokoll-20261101.md`
 * `229-handoff-issues-testabbilder-20261110.md`
+* `230-handoff-jahreswechsel-20270101.md`
 * `69-handoff-20260905.md` (ueberholt)
 * `79-nachtlog-20260907.md` (ueberholt)
 * `91-plan-drei-punkte.md` (ueberholt)

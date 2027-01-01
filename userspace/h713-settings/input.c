@@ -82,6 +82,8 @@ static void discover(void)
 		closedir(d);
 }
 
+static void launcher_keys_load(void);
+
 /* the devices to hold: H713_SETTINGS_INPUT = a comma-separated list of files (the tests: FIFOs, which cannot be grabbed).
  * Opened read-write: a FIFO without a writer reports POLLHUP for ever, and the loop would spin between two keys (12 s of
  * CPU in 40 s, Mythos 18.10.2026); holding a writer ourselves keeps poll() asleep until the next key. */
@@ -89,6 +91,7 @@ int input_open(void)
 {
 	const char *list = getenv("H713_SETTINGS_INPUT");
 
+	launcher_keys_load();
 	if (list && *list) {
 		char buf[512], *save = NULL;
 
@@ -118,6 +121,41 @@ void input_close(void)
 	}
 	nfd = 0;
 	grabbed = false;
+}
+
+#ifndef KEY_VOICECOMMAND
+#define KEY_VOICECOMMAND 0x246
+#endif
+#ifndef KEY_MICMUTE
+#define KEY_MICMUTE 0xf8
+#endif
+
+/* The keys that open the launcher (keys.conf launcher_keys; KEY_HOMEPAGE is the page's Home already): a source key on a remote with a
+ * Home key of its own (KEY_RECORD, say). h713-keys cannot see it while the page holds the remote, so the page ends into the
+ * launcher on it. The names are the ones h713-keys accepts (its CODES table), so that the two agree on which keys these are; a key
+ * the page already gives a meaning (arrows, OK, Back, Power, volume, focus) keeps it, and another name is a warning. */
+static int launcher_code[8], nlauncher;
+
+static void launcher_keys_load(void)
+{
+	static const struct { const char *name; int code; } known[] = {
+		{ "KEY_RECORD", KEY_RECORD }, { "KEY_MENU", KEY_MENU }, { "KEY_F3", KEY_F3 }, { "KEY_F6", KEY_F6 },
+		{ "KEY_SEARCH", KEY_SEARCH }, { "KEY_VOICECOMMAND", KEY_VOICECOMMAND }, { "KEY_MICMUTE", KEY_MICMUTE },
+	};
+	char v[256], *save = NULL;
+
+	nlauncher = 0;
+	if (!conf_get(etc("keys.conf"), "launcher_keys", v, sizeof(v)))
+		return;
+	for (char *w = strtok_r(v, " \t", &save); w; w = strtok_r(NULL, " \t", &save)) {
+		bool ok = !strcmp(w, "KEY_HOMEPAGE");	/* the page's Home */
+
+		for (size_t i = 0; i < sizeof(known) / sizeof(known[0]) && !ok; i++)
+			if (!strcmp(w, known[i].name) && nlauncher < 8)
+				launcher_code[nlauncher++] = known[i].code, ok = true;
+		if (!ok)
+			fprintf(stderr, "h713-settings: launcher_keys: %s is not a key name h713-keys knows, it does not close the page\n", w);
+	}
 }
 
 /* the key names of the kernel: what h713-keys reads (docs/tools/h713-keys.md). Menu (KEY_COMPOSE since the rule, KEY_MENU) is
@@ -161,6 +199,9 @@ static int map(int code, int value)
 	case KEY_F5:
 		return KE_FOCUS_DOWN;
 	}
+	for (int i = 0; i < nlauncher; i++)
+		if (code == launcher_code[i])
+			return KE_LAUNCHER;
 	return 0;
 }
 

@@ -238,6 +238,26 @@ class Commands(unittest.TestCase):
             p.kill()
             p.wait()
 
+    def test_watch_searches_in_intervals_when_no_remote_ever_came(self):
+        """a box whose remote is infrared only: the search must leave the radio to the Wi-Fi (#31)"""
+        import time
+        with tempfile.TemporaryDirectory() as d:
+            log = os.path.join(d, "log")
+            env = dict(os.environ, FAKE_SCENARIO="none", FAKE_LOG=log, H713_BLUETOOTHCTL=CTL,
+                       H713_HCI_MONITOR=os.devnull, H713_HCI_MGMT=os.devnull)
+            p = subprocess.Popen([sys.executable, TOOL, "watch", "--interval", "0.2", "--timeout", "1", "--search-for", "4"],
+                                 env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            time.sleep(4)
+            eager = open(log).read().count("cmd scan le")
+            time.sleep(9)
+            p.kill()
+            out = p.communicate()[0]
+            later = open(log).read().count("cmd scan le") - eager
+        self.assertGreaterEqual(eager, 2, out)          # searching steadily at first
+        self.assertIn("searching 1 s in every 20 s from now on", out)
+        self.assertLessEqual(later, 2, out)             # the round under way and the first short one, then a pause
+        self.assertEqual(out.count("from now on"), 1)
+
     def test_watch_once_reconnects_a_remote_that_wakes_undirected(self):
         """a directed advert is the kernel's to connect; an undirected one without the pairing flag is watch's"""
         with tempfile.TemporaryDirectory() as d:

@@ -16,7 +16,7 @@ fonts-noto-mono              # the same reason
 fonts-roboto-unhinted        # the same reason
 fonts-dejavu-core            # the one font family the desktop, foot and Firefox need (already there through Kodi's dependencies, named here on purpose)
 firefox-esr                  # the browser: maximized in a labwc of its own for the launcher entry, in a window on the desktop; VA-API through rootfs/libva
-kodi                         # media centre; kodi-bin links libEGL/libGLESv2/libgbm
+kodi                         # media centre; kodi-bin links libEGL/libGLESv2/libgbm and is the package of rootfs/kodi (Debian's plus one fix)
 glmark2-es2-wayland          # the GPU test: Renderer "Mali-G31 (Panfrost)" and a score
 fonts-quicksand              # the launcher's face (h713-osd, libh713osd text; SIL OFL 1.1, 0.4 MB); FreeType itself is linked into h713-osd
 polkitd                      # logind lets Kodi (the user h713-kodi, not root) suspend, power off and reboot only when polkit says yes: the rule rootfs/overlay-desktop/etc/polkit-1/rules.d/50-h713-kodi.rules

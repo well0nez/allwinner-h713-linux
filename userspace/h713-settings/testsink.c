@@ -68,7 +68,7 @@ int test_key(int ms)
 {
 	static const struct { const char *name; int key; } names[] = {
 		{ "up", KE_UP }, { "down", KE_DOWN }, { "left", KE_LEFT }, { "right", KE_RIGHT }, { "ok", KE_OK }, { "back", KE_BACK },
-		{ "home", KE_HOME }, { "power", KE_POWER }, { "volup", KE_VOL_UP }, { "voldown", KE_VOL_DOWN }, { "mute", KE_MUTE },
+		{ "launcher", KE_LAUNCHER }, { "home", KE_HOME }, { "power", KE_POWER }, { "volup", KE_VOL_UP }, { "voldown", KE_VOL_DOWN }, { "mute", KE_MUTE },
 		{ "focusup", KE_FOCUS_UP }, { "focusdown", KE_FOCUS_DOWN },
 	};
 
@@ -105,6 +105,10 @@ void test_command(void)
 {
 	if (!strcmp(cmdline, "dump"))
 		dump();
+	else if (!strcmp(cmdline, "dim")) {
+		printf("dim %.2f\n--\n", osd_dim);
+		fflush(stdout);
+	}
 	else if (!strncmp(cmdline, "snap ", 5))
 		snap(cmdline + 5);
 	else if (!strncmp(cmdline, "sleep ", 6))

@@ -1,6 +1,6 @@
 """HY300 T08 -- board profile. Data only, no vendor bytes: numbers, hashes and strings.
 
-One board, three stock firmwares (SCHEMA.md, "variants"):
+One board, five stock firmwares (SCHEMA.md, "variants"):
   ota20240419  the stock OTA image HY300_T08_OTA_2024-04-19-2028.img - U-Boot 2024-04-15, ARISC 2024-04-19
   unit202311   the first owner's unit (issue #7, 31.10./01.11.2026): an older boot package (U-Boot 2023-11-18,
                ARISC 2023-11-23, its own device tree) under a newer Android 11 userland (eng.projector.20240722);
@@ -8,6 +8,11 @@ One board, three stock firmwares (SCHEMA.md, "variants"):
   fw20250221   the second owner's unit (issue #10, 05.11.2026): a boot package of 2023-08 (U-Boot 2023-08-08,
                ARISC 2023-08-12, its own device tree) under an Android 11 userland of 2025-02-21 (32-bit), the
                display data the OTA's, and an eMMC of 14 942 208 sectors (T22708) instead of 15 269 888.
+  fw20241211   catalinb13's unit (pull request #28, 24.12.2026), sold as HY300Pro: U-Boot 2024-04-22, ARISC 2024-05-21
+               under a 2024-12-11 Android 11 userland, the OTA's device tree, a `super` of 2 GiB, 14 942 208 sectors
+  fw20241225   AiSchwarz's unit (issue #23, 04.12.2026), sold as HY300Pro: U-Boot 2024-09-13, ARISC 2024-11-14, its own
+               device tree under a 2024-12-25 Android 11 userland. The T08's DRAM block with the HY300 Pro's (issue #1)
+               display firmware and partition table
 
 Shape: installer/h713/profiles/SCHEMA.md. Source tags used in the comments below:
   J  = installer/tests/fixtures/images/hy300-t08.json (board facts of the stock image, package A1)
@@ -19,6 +24,8 @@ Shape: installer/h713/profiles/SCHEMA.md. Source tags used in the comments below
   G  = the second owner's report (issue #10, 05.11.2026): `h713-install identify` over FEL with our T08 installer
        U-Boot (the drive came up with --device only: its size was unknown to find_drive), the boot0 block read from
        Android, his GPT, panel_config.ini, the modules; nothing of ours has run on it
+  C  = pull request #28 (catalinb13, 24.12.2026): the values of his variant, read from his full backup
+  S  = issue #23 (AiSchwarz, 04.12.2026): his identify row and h713-extract 0.4 report over his full dump
 """
 
 # J sys_partition[] -- the stock table of the OTA image; R: the owner's GPT has the same 25 entries with the single
@@ -62,6 +69,63 @@ _LAYOUT = {
 # H713 board seen below 15 269 888): UDISK 7095296+7846879 ends at the last usable sector. The size is in
 # blockdev.SECTORS_KNOWN since 10.11.2026; an image for this variant is cut for it (mkimage.disk_sectors_for).
 _LAYOUT_T22708 = dict(_LAYOUT, disk_sectors=14942208)
+# C: his GPT. `super` is 2 GiB (4194304 sectors, the HY300 Pro's size) instead of 3, so everything behind it sits 2097152
+# sectors earlier; the rest is the OTA's. Ends at the last usable sector of a T22708.
+_PARTITIONS_FW20241211 = [
+    ("bootloader_a",         73728,    65536, "boot-resource.fex"),
+    ("bootloader_b",        139264,    65536, None),
+    ("env_a",               204800,      512, "env.fex"),
+    ("env_b",               205312,      512, None),
+    ("boot_a",              205824,   131072, "boot.fex"),
+    ("boot_b",              336896,   131072, None),
+    ("vendor_boot_a",       467968,    65536, "vendor_boot.fex"),
+    ("vendor_boot_b",       533504,    65536, None),
+    ("super",               599040,  4194304, "super.fex"),
+    ("misc",               4793344,    32768, "misc.fex"),
+    ("vbmeta_a",           4826112,      256, "vbmeta.fex"),
+    ("vbmeta_b",           4826368,      256, None),
+    ("vbmeta_system_a",    4826624,      128, "vbmeta_system.fex"),
+    ("vbmeta_system_b",    4826752,      128, None),
+    ("vbmeta_vendor_a",    4826880,      128, "vbmeta_vendor.fex"),
+    ("vbmeta_vendor_b",    4827008,      128, None),
+    ("frp",                4827136,     1024, None),
+    ("empty",              4828160,    30720, None),
+    ("metadata",           4858880,    32768, None),
+    ("private",            4891648,    32768, None),
+    ("dtbo_a",             4924416,     4096, "dtbo.fex"),
+    ("dtbo_b",             4928512,     4096, None),
+    ("media_data",         4932608,    32768, None),
+    ("Reserve0",           4965376,    32768, "Reserve0.fex"),
+    ("UDISK",              4998144,  9944031, None),
+]
+# S: his GPT, entry for entry the HY300 Pro's of issue #1 (media_data 425984 sectors).
+_PARTITIONS_FW20241225 = [
+    ("bootloader_a",         73728,    65536, None),
+    ("bootloader_b",        139264,    65536, None),
+    ("env_a",               204800,      512, None),
+    ("env_b",               205312,      512, None),
+    ("boot_a",              205824,   131072, None),
+    ("boot_b",              336896,   131072, None),
+    ("vendor_boot_a",       467968,    65536, None),
+    ("vendor_boot_b",       533504,    65536, None),
+    ("super",               599040,  4194304, None),
+    ("misc",               4793344,    32768, None),
+    ("vbmeta_a",           4826112,      256, None),
+    ("vbmeta_b",           4826368,      256, None),
+    ("vbmeta_system_a",    4826624,      128, None),
+    ("vbmeta_system_b",    4826752,      128, None),
+    ("vbmeta_vendor_a",    4826880,      128, None),
+    ("vbmeta_vendor_b",    4827008,      128, None),
+    ("frp",                4827136,     1024, None),
+    ("empty",              4828160,    30720, None),
+    ("metadata",           4858880,    32768, None),
+    ("private",            4891648,    32768, None),
+    ("dtbo_a",             4924416,     4096, None),
+    ("dtbo_b",             4928512,     4096, None),
+    ("media_data",         4932608,   425984, None),
+    ("Reserve0",           5358592,    32768, None),
+    ("UDISK",              5391360,  9878495, None),
+]
 # A0 section 4: the U-Boot of the ADT-3 images has no MIPS loader, and J boot_resource_fat.has_mips_dir is
 # false -- display.bin lives in the vendor partition only. R: the same on the owner's unit (bootlogo.bmp at the
 # root of bootloader_a/_b, no mips/), and all 19 files byte for byte the OTA's.
@@ -70,6 +134,15 @@ _MIPS = {
     "revisions": [                       # F, row "ADT-3 2024"; size/sha256 = J mips_files.display_bin = R
         {"size": 1252128, "sha256": "22a7df113fce3fa182926268de8c7551a107f0c3bc2932f0940bd58b8f424835",
          "name": "ADT-3 2024", "hdcp_wait_va": 0x4b13d1f0},
+    ],
+}
+# S: this unit carries mips/ with 19 files in both bootloader slots, as the HY300 Pro of issue #1 does, and its display.bin.
+# display_cfg.xml differs between the bootloader (4743 B) and the vendor partition (4757 B).
+_MIPS_FW20241225 = {
+    "sources": ("bootloader_b", "bootloader_a", "vendor:/etc/display/mips"),
+    "revisions": [                       # F, row "HY300 Pro"; the wait site as in hy300_pro.py, the same file
+        {"size": 1253136, "sha256": "cf9649bcc84a111ce590fc7acde723c25557fd2332abbb9fd10225905aae13a2",
+         "name": "HY300 Pro", "hdcp_wait_va": 0x4b13d1b0},
     ],
 }
 # J boot0.dram -- the 24 u32 at boot0_sdcard.fex+0x38. R: the owner's boot0 at LBA 16 carries the very same
@@ -148,6 +221,42 @@ _UNIT_STOCK = {
     "strong_features": ("scp_sha256", "uboot_sha256", "dtb_sha256", "uboot_version", "arisc_version"),
 }
 
+# C: his values; the version strings cut before " Allwinner Technology" resp. " Time:", as above.
+_FW20241211_STOCK = {
+    "android": "11 (userland UI_Veng.projector.20241211.154238, on the ADT-3 vendor build 6245789)",
+    "sunxi_version": None,               # a device does not carry it
+    "build_fingerprint": _FINGERPRINT,
+    "uboot_version": "U-Boot 2018.05-00020-g140562e (Apr 22 2024 - 02:15:25 +0000)",
+    "arisc_version": "TV-303  ARISC  00.00.00.09 Date:May 21 2024",
+    "package_items": {                   # monitor, optee and dtb are the OTA's
+        "u-boot":  ( 638976, "10af8e609312e3a87e660fcc31cc00c6dcaa1b61dfb2a8703557a7e8a659ac3c"),
+        "monitor": (  65996, "2dc43c309aeadf010353ac4fda0b91367eb25e9694cadbf6277874fb92be5e43"),
+        "scp":     ( 176132, "41768bbee9a9a5c3bfaeeedda07a9bf787a9c857b508dacff02da1b17401f767"),
+        "optee":   ( 267136, "c391dde39995529ab70b883ec4499a7f44954d439d1d6d0f9ccfa3ae01ea762a"),
+        "dtb":     (  71168, "fb6f39ee4b0ba91a5bd47f06cf57110cd2d195a558a090213405282fe0c2d596"),
+    },
+    "vendor_size": 114851840,            # the OTA's
+    "strong_features": ("scp_sha256", "uboot_sha256", "dtb_sha256", "uboot_version", "arisc_version"),
+}
+# S: the package at LBA 24576. The one at LBA 32800 carries the HY300 Pro's scp (699dd131...); which one the unit starts is
+# not measured.
+_FW20241225_STOCK = {
+    "android": "11 (userland UI_Veng.projector.20241225.173106, on the ADT-3 vendor build 6245789)",
+    "sunxi_version": None,
+    "build_fingerprint": _FINGERPRINT,
+    "uboot_version": "U-Boot 2018.05-00024-g98b21f1 (Sep 13 2024 - 10:15:51 +0000)",
+    "arisc_version": "TV-303  ARISC  00.00.00.09 Date:Nov 14 2024",
+    "package_items": {                   # monitor: 66060 B and not in the report's list of items that differ from the HY310's
+        "u-boot":  ( 638976, "8e1e23d4a9ff6b397187f6595a72270326ab1dea77968effad66c4a01ffc73b7"),
+        "monitor": (  66060, "95596d11aa6d10c0f3c8ef2c0d6fa01446be320c412decc201a5b547d6475ed7"),
+        "scp":     ( 176132, "73bbddcbcecbb79c14baf32505b5fc411fd5c40d82c6bce527844ae09ba4c264"),
+        "optee":   ( 267136, "c391dde39995529ab70b883ec4499a7f44954d439d1d6d0f9ccfa3ae01ea762a"),
+        "dtb":     (  71680, "638202bc77457041823ec2d9f44797dc8b841cf3738282e8cddee32486f877f1"),
+    },
+    "vendor_size": 115908608,
+    "strong_features": ("scp_sha256", "uboot_sha256", "dtb_sha256", "uboot_version", "arisc_version"),
+}
+
 
 def _expected(stock, libmspsound):
     """The "expected" block identify() compares, built from a variant's "stock" (same values)."""
@@ -164,8 +273,8 @@ def _expected(stock, libmspsound):
 PROFILE = {
     "id": "hy300_t08",
     "name": "HY300 T08",
-    "description": "HY300 T08 -- Allwinner H713, ADT-3 Android stock (three firmwares: the 2024-04-19 OTA image, "
-                   "the 2023-11 boot package of the issue #7 unit, the 2023-08 package of the issue #10 unit)",
+    "description": "HY300 T08 -- Allwinner H713, ADT-3 Android stock (five firmwares: the 2024-04-19 OTA image "
+                   "and the units of issue #7, issue #10, issue #23 and pull request #28)",
     "soc": "H713 (sun50iw12)",               # J boot_package.dtb_model / dtb_compatible; R the same
     # I:95 EINMALIG only for secure-storage, whose position is fixed for every H713; private and
     # Reserve0 have to be found by name in the device's own GPT (A0 section 5, issue #1 defect 2).
@@ -209,9 +318,9 @@ PROFILE = {
             "name": "HY300 T08 (the issue #7 unit, boot package 2023-11)",
             "description": "HY300 T08 -- the first owner's unit (issue #7): boot package of 2023-11 (U-Boot "
                            "2023-11-18, ARISC 2023-11-23, its own device tree) under the 2024-07 Android 11 userland",
-            # The owner's full dump, identify and extract (31.10./01.11.2026); nothing of ours has run on it.
+            # The owner's full dump, identify and extract (31.10./01.11.2026); our TEST image boots there since 04.11.2026.
             # His unit was the reason this profile has variants: identify found no profile for it.
-            "status": "profile-only",
+            "status": "partial",
             "verified_by": None,
             "stock": _UNIT_STOCK,
             "dram": dict(_DRAM, source="the owner's boot0 at LBA 16 (issue #7, 31.10.2026): the OTA's block"),
@@ -236,6 +345,35 @@ PROFILE = {
             "mips": _MIPS,                   # G: display.bin 22a7df11..., database 6d43b85a..., the OTA's
             "reference": None,               # read by its owner, not here
             "expected": _expected(_FW2025_STOCK, None),   # G: libmspsound reported as a 16-digit prefix only (= unit202311's)
+        },
+        "fw20241211": {
+            "name": "HY300 T08 (sold as HY300Pro, userland 2024-12-11, eMMC 14 942 208 sectors)",
+            "description": "HY300 T08 -- catalinb13's unit (pull request #28): U-Boot 2024-04-22, ARISC 2024-05-21, the "
+                           "OTA's device tree, a 2 GiB super partition, an eMMC of 14 942 208 sectors",
+            # C: the drive came up over FEL with our installer U-Boot; nothing of ours has booted on it.
+            "status": "profile-only",
+            "verified_by": None,
+            "stock": _FW20241211_STOCK,
+            "dram": dict(_DRAM, source="the owner's boot0 at LBA 16 (pull request #28): the OTA's block"),
+            "layout": dict(_LAYOUT_T22708, partitions=_PARTITIONS_FW20241211),
+            "mips": _MIPS,                   # C names the T08's display set; his display.bin hash is not quoted
+            "reference": None,
+            "expected": _expected(_FW20241211_STOCK, None),
+        },
+        "fw20241225": {
+            "name": "HY300 T08 (sold as HY300Pro, the issue #23 unit, userland 2024-12-25, the HY300 Pro's display firmware)",
+            "description": "HY300 T08 -- AiSchwarz's unit (issue #23): U-Boot 2024-09-13, ARISC 2024-11-14, its own device "
+                           "tree; the T08's DRAM block with the HY300 Pro's display firmware and partition table",
+            # S: read by its owner from a full dump over ADB; FEL not tried, nothing of ours has run on it. Its kernel
+            # tree is the HY300 Pro's (variant.env): the handoff words belong to the display firmware.
+            "status": "profile-only",
+            "verified_by": None,
+            "stock": _FW20241225_STOCK,
+            "dram": dict(_DRAM, source="the owner's boot0 (issue #23, 04.12.2026): the OTA's block, word for word"),
+            "layout": dict(_LAYOUT, partitions=_PARTITIONS_FW20241225),
+            "mips": _MIPS_FW20241225,
+            "reference": None,               # extracted by its owner, not here
+            "expected": _expected(_FW20241225_STOCK, "c6e9cffcb6af8df7cd0aa544dd69f4ff12f0473ad423d8008e1c11ae45423db6"),
         },
     },
 }

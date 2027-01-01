@@ -188,6 +188,30 @@ board_hostname() {
 	printf '%s' "$got"
 }
 
+# HOSTNAME_PRETTY of boards/$H713_BOARD (variant.env over board.env): the device's name for people, in /etc/machine-info as PRETTY_HOSTNAME.
+# Other devices see it (bluez names the Bluetooth controller after it, over the network hostname). Unset: nothing is written, and the
+# plain hostname stays the name. Letters, digits, spaces and . _ ( ) -, 1..63 characters; anything else stops the build.
+board_hostname_pretty() {
+	local env="$PROJECT_ROOT/boards/$H713_BOARD/board.env" got
+	got=$( set +u; . "$env" >/dev/null 2>&1 || exit 1
+		[[ -z "$H713_VARIANT" ]] || . "${env%/board.env}/variants/$H713_VARIANT/variant.env" >/dev/null 2>&1 || exit 1
+		printf '%s' "${HOSTNAME_PRETTY:-}" ) || { warn "boards/$H713_BOARD: board.env not sourceable"; return 1; }
+	[[ -z "$got" || "$got" =~ ^[A-Za-z0-9][A-Za-z0-9\ ._\(\)-]{0,62}$ ]] || \
+		{ warn "boards/$H713_BOARD: HOSTNAME_PRETTY '$got' is not a name (letters, digits, space . _ ( ) -, 1..63 characters)"; return 1; }
+	printf '%s' "$got"
+}
+
+# PRETTY_HOSTNAME into the tree's /etc/machine-info, over an existing line of its own and beside any other line already there.
+set_pretty_hostname() {
+	local file="$1/etc/machine-info" name="$2"
+	install -d -m 0755 "$1/etc"
+	if [[ -f "$file" ]] && grep -q '^PRETTY_HOSTNAME=' "$file"; then
+		sed -i "s/^PRETTY_HOSTNAME=.*/PRETTY_HOSTNAME=\"$name\"/" "$file"
+	else
+		printf 'PRETTY_HOSTNAME="%s"\n' "$name" >> "$file"
+	fi
+}
+
 # KEYSTONE of boards/$H713_BOARD (variant.env over board.env): "key=value ..." over h713-keystone's
 # defaults - the IIO name and axes of an accelerometer that is not the HY310's SC7A20, the throw
 # ratio of other optics. Unset: the tool's defaults.
@@ -244,6 +268,18 @@ board_volume_curve() {
 	printf '%s' "$got"
 }
 
+# VOLUME_OFFSET_DB of boards/$H713_BOARD (variant.env over board.env): a number 0..9.5 -- h713-tv raises its volume curve by
+# that many dB (the top ends at 0 dB). Unset: nothing is written and the curve stays as it is. Anything else stops the build.
+board_volume_offset() {
+	local env="$PROJECT_ROOT/boards/$H713_BOARD/board.env" got
+	got=$( set +u; . "$env" >/dev/null 2>&1 || exit 1
+		[[ -z "$H713_VARIANT" ]] || . "${env%/board.env}/variants/$H713_VARIANT/variant.env" >/dev/null 2>&1 || exit 1
+		printf '%s' "${VOLUME_OFFSET_DB:-}" ) || { warn "boards/$H713_BOARD: board.env not sourceable"; return 1; }
+	[[ -z "$got" ]] || { [[ "$got" =~ ^[0-9]+(\.[0-9]+)?$ ]] && awk -v v="$got" 'BEGIN { exit !(v <= 9.5) }'; } || \
+		{ warn "boards/$H713_BOARD: VOLUME_OFFSET_DB '$got' is not a number from 0 to 9.5"; return 1; }
+	printf '%s' "$got"
+}
+
 # UNDER_PAGE of boards/$H713_BOARD (variant.env over board.env): "off" -- no black frame on the video plane under an
 # opaque page, the output on the RGB channel alone (the HY320, whose mix rolls the RGB channel) -- or "black"; unset:
 # nothing is written and h713-tv keeps its default, black. Another word stops the build.
@@ -254,6 +290,19 @@ board_under_page() {
 		printf '%s' "${UNDER_PAGE:-}" ) || { warn "boards/$H713_BOARD: board.env not sourceable"; return 1; }
 	[[ -z "$got" || "$got" == black || "$got" == off ]] || \
 		{ warn "boards/$H713_BOARD: UNDER_PAGE '$got' is neither black nor off"; return 1; }
+	printf '%s' "$got"
+}
+
+# OSD_DIM of boards/$H713_BOARD (variant.env over board.env): a number 0.3..0.94 -- the opacity h713-osd's launcher page and the settings
+# page draw what is not selected with (osd.conf `dim`; the default 0.42 is the mock-up's, calm on a monitor in a dark room). Unset: the file
+# keeps the default. Anything else stops the build.
+board_osd_dim() {
+	local env="$PROJECT_ROOT/boards/$H713_BOARD/board.env" got
+	got=$( set +u; . "$env" >/dev/null 2>&1 || exit 1
+		[[ -z "$H713_VARIANT" ]] || . "${env%/board.env}/variants/$H713_VARIANT/variant.env" >/dev/null 2>&1 || exit 1
+		printf '%s' "${OSD_DIM:-}" ) || { warn "boards/$H713_BOARD: board.env not sourceable"; return 1; }
+	[[ -z "$got" ]] || { [[ "$got" =~ ^[0-9]*\.?[0-9]+$ ]] && awk -v v="$got" 'BEGIN { exit !(v >= 0.3 && v <= 0.94) }'; } || \
+		{ warn "boards/$H713_BOARD: OSD_DIM '$got' is not a number from 0.3 to 0.94"; return 1; }
 	printf '%s' "$got"
 }
 
@@ -271,6 +320,38 @@ board_focus() {
 	[[ "$s" == - ]] || { [[ "$s" =~ ^[0-9]+$ ]] && ((s >= 1 && s <= 100)); } || \
 		{ warn "boards/$H713_BOARD: FOCUS_STEPS '$s' is not 1..100"; return 1; }
 	printf '%s %s' "$h" "$s"
+}
+
+# LAUNCHER_KEYS of boards/$H713_BOARD (variant.env over board.env): the kernel key names that open and close the launcher (keys.conf
+# launcher_keys, default KEY_HOMEPAGE). Unset: the file keeps its default. Only keys that open the launcher and have no other meaning:
+# KEY_HOMEPAGE and the names h713-settings knows as launcher keys (its launcher_keys_load, all of them in h713-keys' CODES table); a
+# key with a meaning of its own (power, volume, the arrows) would lose it, and a name h713-keys does not know makes it reject the
+# whole line. Anything else stops the build.
+board_launcher_keys() {
+	local env="$PROJECT_ROOT/boards/$H713_BOARD/board.env" got word
+	local allowed=" KEY_HOMEPAGE KEY_RECORD KEY_MENU KEY_F3 KEY_F6 KEY_SEARCH KEY_VOICECOMMAND KEY_MICMUTE "
+	got=$( set +u; . "$env" >/dev/null 2>&1 || exit 1
+		[[ -z "$H713_VARIANT" ]] || . "${env%/board.env}/variants/$H713_VARIANT/variant.env" >/dev/null 2>&1 || exit 1
+		printf '%s' "${LAUNCHER_KEYS:-}" ) || { warn "boards/$H713_BOARD: board.env not sourceable"; return 1; }
+	for word in $got; do
+		[[ "$word" =~ ^KEY_[A-Z0-9_]+$ ]] || \
+			{ warn "boards/$H713_BOARD: LAUNCHER_KEYS '$word' is not a kernel key name like KEY_RECORD"; return 1; }
+		[[ "$allowed" == *" $word "* ]] || \
+			{ warn "boards/$H713_BOARD: LAUNCHER_KEYS '$word' is not a key that can open the launcher (one of:$allowed)"; return 1; }
+	done
+	printf '%s' "$got"
+}
+
+# launcher_keys into the tree's keys.conf. A launcher that Home does not open leaves Home to Kodi (its Home screen), so Kodi's keymap
+# that sends Home to nothing (h713-home.xml, which only the launcher's Home needs) is taken out of the tree then.
+set_launcher_keys() {
+	local tree="$1" keys="$2" conf="$1/etc/h713/keys.conf"
+	grep -q '^launcher_keys *=' "$conf" || return 1
+	sed -i "s/^launcher_keys *=.*/launcher_keys = $keys/" "$conf"
+	case " $keys " in
+	*" KEY_HOMEPAGE "*) ;;
+	*) rm -f -- "$tree/var/lib/h713-kodi/.kodi/userdata/keymaps/h713-home.xml" ;;
+	esac
 }
 
 # /etc/h713/keystone.conf as the image carries it: the tool's defaults with the board's KEYSTONE over
@@ -402,9 +483,13 @@ check_sources() {
 		{ warn "missing: h713-lamp or h713-lamp.service in $H713_LAMP_SRC"; errors=1; }
 	if [[ -n "$H713_BOARD" ]] && ! board_features >/dev/null; then errors=1; fi
 	if [[ -n "$H713_BOARD" ]] && ! board_hostname >/dev/null; then errors=1; fi
+	if [[ -n "$H713_BOARD" ]] && ! board_hostname_pretty >/dev/null; then errors=1; fi
 	if [[ -n "$H713_BOARD" ]] && ! board_volume_curve >/dev/null; then errors=1; fi
+	if [[ -n "$H713_BOARD" ]] && ! board_volume_offset >/dev/null; then errors=1; fi
 	if [[ -n "$H713_BOARD" ]] && ! board_focus >/dev/null; then errors=1; fi
+	if [[ -n "$H713_BOARD" ]] && ! board_osd_dim >/dev/null; then errors=1; fi
 	if [[ -x "$H713_KS_SRC/h713-keystone" ]] && ! keystone_conf >/dev/null; then errors=1; fi
+	if [[ -n "$H713_BOARD" ]] && ! board_launcher_keys >/dev/null; then errors=1; fi
 	if [[ -n "$H713_CRUST_BIN" ]]; then
 		[[ -f "$H713_CRUST_BIN" && -n "$H713_BOARD" ]] || \
 			{ warn "H713_CRUST_BIN=$H713_CRUST_BIN: missing, or no H713_BOARD to name it after"; errors=1; }
@@ -565,6 +650,12 @@ if [[ -n "$H713_BOARD" ]]; then
 		printf '\n# board %s (board.env VOLUME_CURVE): the volume curve\nvolume_curve = %s\n' "$H713_BOARD" "$VC" \
 			>> "$TREE/etc/h713/tv.conf"
 		info "tv.conf: volume_curve = $VC (board $H713_BOARD)"
+	fi
+	VO=$(board_volume_offset) || die "boards/$H713_BOARD: VOLUME_OFFSET_DB not usable (see above)"
+	if [[ -n "$VO" ]]; then
+		printf '\n# board %s (VOLUME_OFFSET_DB): the volume curve raised, ending at 0 dB\nvolume_offset_db = %s\n' "$H713_BOARD" "$VO" \
+			>> "$TREE/etc/h713/tv.conf"
+		info "tv.conf: volume_offset_db = $VO (board $H713_BOARD)"
 	fi
 	UP=$(board_under_page) || die "boards/$H713_BOARD: UNDER_PAGE not usable (see above)"
 	if [[ -n "$UP" ]]; then
@@ -773,6 +864,11 @@ if [[ -n "$H713_BOARD" ]]; then
 	printf '%s\n' "$NAME" > "$TREE/etc/hostname"
 	sed -i "s/^127\.0\.1\.1[[:space:]].*/127.0.1.1\t$NAME/" "$TREE/etc/hosts"
 	info "/etc/hostname, /etc/hosts: $NAME"
+	PRETTY=$(board_hostname_pretty) || die "boards/$H713_BOARD: HOSTNAME_PRETTY not usable (see above)"
+	if [[ -n "$PRETTY" ]]; then
+		set_pretty_hostname "$TREE" "$PRETTY"
+		info "/etc/machine-info: PRETTY_HOSTNAME=\"$PRETTY\" (what bluez and other devices call it)"
+	fi
 fi
 info "/usr/local/bin/h713-features, h713-features.service enabled"
 
@@ -862,11 +958,29 @@ if [[ -n "$H713_BOARD" ]]; then
 		info "/etc/modprobe.d/h713-focus.conf: homing=0 (board $H713_BOARD)"
 	fi
 fi
+if [[ -n "$H713_BOARD" ]]; then
+	LK=$(board_launcher_keys) || die "boards/$H713_BOARD: LAUNCHER_KEYS not usable (see above)"
+	if [[ -n "$LK" ]]; then
+		set_launcher_keys "$TREE" "$LK" || die "/etc/h713/keys.conf has no launcher_keys line"
+		info "keys.conf: launcher_keys = $LK (board $H713_BOARD)"
+	fi
+fi
 install -D -m 0644 "$H713_KEYS_SRC/README.md" "$TREE/usr/local/share/doc/h713-keys/README.md"
 install -m 0755 "$H713_OSD_BIN" "$TREE/usr/local/sbin/h713-osd"
 install -m 0644 "$H713_OSD_SRC/h713-osd.service" "$TREE/etc/systemd/system/h713-osd.service"
 ln -sfn ../h713-osd.service "$TREE/etc/systemd/system/multi-user.target.wants/h713-osd.service"
 [[ -f "$TREE/etc/h713/osd.conf" ]] || install -m 0644 "$H713_OSD_SRC/osd.conf" "$TREE/etc/h713/osd.conf"
+if [[ -n "$H713_BOARD" ]]; then
+	_dim=$(board_osd_dim) || die "boards/$H713_BOARD: OSD_DIM not usable (see above)"
+	if [[ -n "$_dim" ]]; then
+		if grep -q '^dim *=' "$TREE/etc/h713/osd.conf"; then
+			sed -i "s/^dim *=.*/dim = $_dim/" "$TREE/etc/h713/osd.conf"
+		else
+			printf 'dim = %s\n' "$_dim" >> "$TREE/etc/h713/osd.conf"
+		fi
+		info "osd.conf: dim = $_dim (board $H713_BOARD)"
+	fi
+fi
 install -D -m 0644 "$H713_OSD_SRC/README.md" "$TREE/usr/local/share/doc/h713-osd/README.md"
 info "/usr/local/sbin/h713-keys and h713-osd, both units enabled, /etc/h713/keys.conf and osd.conf"
 install -m 0755 "$H713_SETTINGS_BIN" "$TREE/usr/local/bin/h713-settings"

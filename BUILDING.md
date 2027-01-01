@@ -124,8 +124,9 @@ merge of the `medien` branch). Without `--standby`, as the release: the vendor A
 experimental choice (`TODO.md` 2.42); with `--standby` the image runs crust and offers the standby ([standby](docs/subsystems/standby.md)).
 crust is the submodule `mainline/external/crust` (the fork's branch `h713`, at the head `crust-h713/SERIES.txt` names); `CRUST_SRC=<checkout>` takes
 another checkout for a developer's own crust, and the stamp then says `reproducible: no`.
-A profile adds the VA-API driver, cross-built before the rootfs (`rootfs/libva/build-libva.sh`), and lays in the package lists and overlays of the profiles; the image is named
-`<name>-<version>-media-desktop` and the stamp says `profile:` and `libva:`. The tree of `media,desktop` is about 1.1 GiB, so a profile image gets a **2 GiB** rootfs file system
+A profile adds the VA-API driver, cross-built before the rootfs (`rootfs/libva/build-libva.sh`), and lays in the package lists and overlays of the profiles; `desktop` also gets Debian's
+Kodi with one fix, built in a Debian container of its own (`rootfs/kodi/build-kodi.sh`, about a quarter of an hour, once per change of `rootfs/kodi/`); the image is named
+`<name>-<version>-media-desktop` and the stamp says `profile:`, `libva:` and `kodi:`. The tree of `media,desktop` is about 1.1 GiB, so a profile image gets a **2 GiB** rootfs file system
 (the base image keeps 1 GiB; either grows to the partition at the first start). The build container is the one of
 [docs/build-container.md](docs/build-container.md) (its recipe has `libwayland-dev` and `libfreetype-dev`, which the profile needs). Measured: 35 minutes for each board's
 `v0.97-beta` from a fresh worktree with the downloads cached (22.10.2026, `doku/219` §5), 44 minutes cold (`doku/212` §7). The stamp's `profile:` line still

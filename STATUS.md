@@ -27,6 +27,19 @@ yet; the tag follows the last build from `main`".
   yet (TODO 2.134); AV1 decode is switched off; the installer carried `h713_gate=0` over from a dump (TODO 2.137). All of
   it in [docs/known-issues.md](docs/known-issues.md).
 
+## In `main` since the release, in no release yet
+
+As of **01.01.2027**. What is measured is measured on the HY310 unless a line says otherwise; the HY300PRO-G-EU and the L018 have not run it.
+
+- **Kodi no longer leaks memory** during hardware-decoded playback (issue #24): +34.6 kernel objects per second before, 0 after (`rootfs/kodi/`).
+- **A device without an HDCP 2.2 key gets HDMI and the launcher** (issue #11): before, the driver was never loaded there.
+- **Wi-Fi on the AIC8801** (the HY300 T08 family), measured by the owner of issue #7 on his unit ([#31](https://github.com/well0nez/allwinner-h713-linux/pull/31)).
+- **The automatic keystone ignores a knock**; `at_start = on` corrects once when the box starts (host tests only).
+- **The search for a Bluetooth remote** leaves the radio to the Wi-Fi after five minutes.
+- **Kernel `0352` to `0357`**: corrections to the display RPC and the eMMC host after cstenger's review; **`0360`** the wording of a warning (not run).
+- **The settings page**: Left goes back to the areas, no Focus area without a motor; a launcher page a crash left behind is closed.
+- **For boards that ask for it**: `LAUNCHER_KEYS`, `VOLUME_OFFSET_DB`, `OSD_DIM`, `HOSTNAME_PRETTY`, `IR_KEYS`. Without them nothing changes (checked on the HY310).
+
 ## Boards
 
 The rule, from `doku/121` §5 and enforced by `release/build-all.sh`: **no image for a board nobody has tested.** A row
@@ -39,7 +52,11 @@ below *verified* describes the board; it does not claim anything runs on it.
 | **HY200 QZ713DF A1**, firmware `projector09220931` ("HY300 Pro+" 2025, DDR3) | **verified** | its owner, issue #4, 30.10.2026 (his own build of `main`; the report of his dump matches the profile, 01.11.2026) | no release image built yet (`release/build-all.sh --board hy200-qz713df-a1 --variant projector09220931`); standby, HDMI input and HDCP not measured there |
 | **HY300 Pro** | partial, in test by its owner | [issue #1](https://github.com/well0nez/allwinner-h713-linux/issues/1): probe and dump 13.09., test images since 16.09.2026, `test11` of 22.10.2026 with the infrared retrofit; no green run | test images for its owner only; its board directory names what is known and what is not |
 | **HY200 QZ713_V2** (LPDDR3) | profile only, not testable yet | nobody | cstenger's defconfig and device tree, marked untested in his tree too; not in our layout |
-| **HY300 T08**, **HY350** | profile only | nobody | installer profile and DRAM fragment, read out of each stock image |
+| **HY300 T08** | TEST image boots on one owner's unit | its owner, issue #7: launcher and remote 04.11.2026, Wi-Fi with the correction of 25.12.2026 | TEST images for the units whose owners want to run one; five firmwares known (`boards/hy300-t08/`) |
+| **HY300** with a 2023 firmware | TEST images, no picture yet | issue #11: Debian runs, the wall stayed black with `test1` to `test3`; `test5` of 01.01.2027 is out | `boards/hy300-2023/`, two firmwares |
+| **HY320** | partial | its owner, issue #5, since 31.10.2026 | TEST images, `boards/hy320/` |
+| **LCD_2C_713_5755A** ("HY300 PRO+ X1BQ") | partial | its owner, issue #16: his own build runs from the eMMC since 15.11.2026 | `boards/lcd-2c-713-5755a/`; an image of this board has not run yet |
+| **HY350**, **TA033_V1.7_38F4** | profile only, fact sheet only | nobody with an image of ours | what their owners read and reported |
 | **L018** | **verified** (26.10.2026) | its owner's unit (24.-26.10.2026, `doku/220`, `doku/222`) | its own board files in `main` since 26.10.2026: U-Boot (dark gate, lamp and fan off from the SPL, the key red/blue), kernel `0331`-`0334`, lamp modes, keystone with its own axes and optics, its own volume curve; measured on the owner's unit through a TEST image and quick deploys. Accepted with the test image `v0.97-test3` from `main` (`doku/222`); the release image since `v0.97.1-beta` (26.10.2026); headphones and HDCP 2.2 not tested. *Superseded (26.10.2026):* "no release image yet". *Superseded (25.10.2026):* "nothing of ours has booted on it" |
 
 `boards/<id>/board.env` carries these states machine-readably; `bash boards/check.sh` holds each one against the

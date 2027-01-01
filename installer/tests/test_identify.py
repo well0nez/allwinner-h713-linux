@@ -133,6 +133,57 @@ class Images(unittest.TestCase):
         self.assertEqual((best, candidates), ("hy300_t08/fw20250221", ["hy300_t08/fw20250221"]))
         self.assertEqual(get("hy300_t08/fw20250221")["layout"]["disk_sectors"], 14942208)
 
+    def test_t08_december_2024_identification_and_stock_layout(self):
+        from h713.profiles import expected_features
+        key = "hy300_t08/fw20241211"
+        row = dict(expected_features(get(key)))
+        row.update(uboot_sha256="10af8e609312e3a87e660fcc31cc00c6dcaa1b61dfb2a8703557a7e8a659ac3c",
+                   scp_sha256="41768bbee9a9a5c3bfaeeedda07a9bf787a9c857b508dacff02da1b17401f767")
+        self.assertEqual(match_profiles(row)[:2], (key, [key]))
+        self.assertEqual(get(key)["status"], "profile-only")
+        partitions = {n: (lba, count) for n, lba, count, _ in get(key)["layout"]["partitions"]}
+        self.assertEqual(partitions["super"], (599040, 4194304))
+        self.assertEqual(partitions["private"], (4891648, 32768))
+        self.assertEqual(partitions["Reserve0"], (4965376, 32768))
+        self.assertEqual(sum(partitions["UDISK"]), 14942208 - 33)
+
+    def test_the_issue_23_unit_is_a_t08_with_the_hy300_pro_s_display_firmware(self):
+        key = "hy300_t08/fw20241225"
+        row = {"uboot_sha256": "8e1e23d4a9ff6b397187f6595a72270326ab1dea77968effad66c4a01ffc73b7",     # his identify row
+               "scp_sha256": "73bbddcbcecbb79c14baf32505b5fc411fd5c40d82c6bce527844ae09ba4c264",
+               "dtb_sha256": "638202bc77457041823ec2d9f44797dc8b841cf3738282e8cddee32486f877f1",
+               "uboot_version": "U-Boot 2018.05-00024-g98b21f1 (Sep 13 2024 - 10:15:51 +0000) Allwinner Technology",
+               "arisc_version": "TV-303  ARISC  00.00.00.09 Date:Nov 14 2024 Time: 19:51:43",
+               "build_fingerprint": "ADT-3/adt3/adt3:10/QTT1.200116.002.B6/6245789:user/release-keys",
+               "mips_database_sha256": "6d43b85a5880d34df0428f234c0c713ac1ca7ec28e551554137d967f60c380e4"}
+        self.assertEqual(match_profiles(row)[:2], (key, [key]))
+        self.assertEqual([p[:3] for p in get(key)["layout"]["partitions"]],
+                         [p[:3] for p in get("hy300_pro")["layout"]["partitions"]])
+        self.assertEqual(get(key)["mips"]["revisions"], get("hy300_pro")["mips"]["revisions"])
+
+    def test_the_x1bq_is_a_board_of_its_own(self):
+        # issue #16: its owner had it as a variant of hy200_qz713df_a1; it shares that board's DRAM words and table
+        from h713.profiles import expected_features
+        key, a1 = "lcd_2c_713_5755a", "hy200_qz713df_a1/projector05061226"
+        self.assertEqual(match_profiles(dict(expected_features(get(key))))[:2], (key, [key]))
+        self.assertEqual([p[:3] for p in get(key)["layout"]["partitions"][:-1]], [p[:3] for p in get(a1)["layout"]["partitions"][:-1]])
+        self.assertEqual(sum(get(key)["layout"]["partitions"][-1][1:3]), get(key)["layout"]["disk_sectors"] - 33)
+        strip = lambda d: {k: v for k, v in d.items() if k != "source"}
+        self.assertEqual(strip(get(key)["dram"]), strip(get(a1)["dram"]))
+
+    def test_every_t08_table_is_whole(self):
+        # 25 entries from the first usable sector on, none missing, none overlapping, UDISK to the last usable sector
+        from h713.profiles import get as profile
+        for v in ("ota20240419", "unit202311", "fw20250221", "fw20241211", "fw20241225"):
+            layout = profile("hy300_t08/" + v)["layout"]
+            rows = layout["partitions"]
+            with self.subTest(variant=v):
+                self.assertEqual((len(rows), rows[0][1]), (layout["entries"], layout["first_usable"]))
+                for a, b in zip(rows, rows[1:]):
+                    self.assertEqual(a[1] + a[2], b[1], (a[0], b[0]))
+                if rows[-1][2]:
+                    self.assertEqual(rows[-1][1] + rows[-1][2], layout["disk_sectors"] - 33)
+
     def test_the_two_hy300_2023_units_are_the_board_s_two_variants(self):
         # The HY300 with a 2023 firmware has two owners and two boot packages (issues #8 and #11), the same DRAM
         # block, panel and table: one board, variants fw202306 and fw202312. Until 13.11.2026 the first unit was
