@@ -1,0 +1,52 @@
+From: well0nez <8986239+well0nez@users.noreply.github.com>
+Subject: arm64: dts: h713: hy300-2023: the ADT-3 firmwares' AFBD handoff words
+
+0350 gave the HY300 2023 the HY300 Pro's handoff words, because the
+"ADT-3 2023-06" display firmware of the issue #8 unit had never run. It
+still has not, but two others of its family have since: "ADT-3 2024" on
+the HY320 (0335) and the HY300 T08 (0349), and "ADT-3 2024-09" on the
+second unit of this board (0358). Both leave the same three words, and
+with the HY300 Pro's the AFBD driver refused and nothing of Linux reached
+the wall.
+
+So the board's tree takes those words. fw202312's own tree (0358) names
+the same and does not change. For fw202306 they are an assumption, and a
+better one than before; its owner has no serial console, so a refusal
+would look like any other black wall.
+
+Built (dtc, against the series applied to 6.18.38); not booted.
+
+diff -ruN a/arch/arm64/boot/dts/allwinner/sun50i-h713-hy300-2023.dts b/arch/arm64/boot/dts/allwinner/sun50i-h713-hy300-2023.dts
+--- a/arch/arm64/boot/dts/allwinner/sun50i-h713-hy300-2023.dts
++++ b/arch/arm64/boot/dts/allwinner/sun50i-h713-hy300-2023.dts
+@@ -11,11 +11,11 @@
+  * and no motor, so motor_ctr is off (on, the driver would home at probe and
+  * drive PH4..PH7 into nothing). No camera; a headphone jack; one button.
+  *
+- * Not this board's: the elog addresses and the AFBD handoff words are the
+- * HY300 Pro's, because this firmware revision has never run. A wrong elog
+- * pair only empties the elog dump; wrong handoff words make the AFBD driver
+- * refuse and leave the wall black after the logo (the HY320 needed its own,
+- * 0335). That is what to look for in the first run.
++ * Not read on this board: the elog addresses (the HY300 Pro's; a wrong pair
++ * only empties the elog dump) and the AFBD handoff words below. This
++ * firmware revision has never run; the words are those of both other ADT-3
++ * revisions. Wrong ones make the AFBD driver refuse and leave the wall
++ * black after the logo: that is what to look for in the first run.
+  *
+  * Wi-Fi: an AIC8801, which the driver tells apart itself. The image built
+  * from this is a TEST image for its owner.
+@@ -32,3 +32,13 @@
+ &motor_ctr {
+ 	status = "disabled";
+ };
++
++/*
++ * CTRL, VIDEO_CTRL, selector as the "ADT-3 2024" firmware (HY320, HY300 T08)
++ * and the "ADT-3 2024-09" one (this board's fw202312 unit) leave them. With
++ * the HY300 Pro's defaults the driver refused on both the HY320 and the
++ * fw202312 unit. Assumed for "ADT-3 2023-06", not read.
++ */
++&display {
++	allwinner,handoff-state = <0x03001901 0x03000200 0x00000000>;
++};

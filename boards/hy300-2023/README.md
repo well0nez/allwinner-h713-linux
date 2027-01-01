@@ -6,8 +6,8 @@ two boot packages, one board. Variant `fw202306` is the unit of [issue #8](https
 [issue #11](https://github.com/well0nez/allwinner-h713-linux/issues/11) (a boot package of 2023-12 and the LOSEI X9's
 display firmware). Nobody working on this repository has one in hand. The board is named after its firmware, because
 neither owner could open the unit at first; the issue #11 unit has been opened since and is silkscreened
-`HY300_T08_QZ713_V3`, the [HY300 T08](../hy300-t08/)'s. Its TEST image booted to the login with a black wall
-(18.11.2026); nothing of ours has run on the issue #8 unit.
+`HY300_T08_QZ713_V3`, the [HY300 T08](../hy300-t08/)'s. Its TEST images booted to the login with a black wall
+(`test1` to `test3`, 18.11. to 02.12.2026); the reasons found since are in `test5` (01.01.2027). Nothing of ours has run on the issue #8 unit.
 
 | | |
 |---|---|
@@ -15,7 +15,7 @@ neither owner could open the unit at first; the issue #11 unit has been opened s
 | Verified by | nobody |
 | Profile | `installer/h713/profiles/hy300_2023.py`, two variants: `fw202306` (the issue #8 unit), `fw202312` (the issue #11 unit) |
 | Image | TEST only, per variant: `release/build-all.sh --board hy300-2023 --variant fw202306` (or `fw202312`) `--test-image --version vX.Y`; published as pre-releases for their owners (`hy300-2023-test1`, 05.11.2026, built before the variants under the name `hy300_2023`, for the issue #8 unit with the installer of its tag) |
-| Kernel DTB | `sun50i-h713-hy300-2023` (kernel 0350): the HY300 Pro's tree with the focus motor off; booted on the issue #11 unit, where the AFBD driver refused it. Variant `fw202312`: `sun50i-h713-hy300-2023-fw202312` (kernel 0358), the same tree with that unit's AFBD handoff words; built with dtc, never booted |
+| Kernel DTB | `sun50i-h713-hy300-2023` (kernel 0350): the HY300 Pro's tree with the focus motor off; booted on the issue #11 unit, where the AFBD driver refused it. Since kernel 0362 (01.01.2027) it has the handoff words of the ADT-3 firmwares, assumed for `fw202306`, not read. Variant `fw202312`: `sun50i-h713-hy300-2023-fw202312` (kernel 0358), the same tree with that unit's AFBD handoff words; built with dtc, never booted |
 | U-Boot base | `hy300_2023_defconfig` (fork `h713-hy310`, mirror `uboot-h713/0112`, 05.11.2026): `hy300_pro_defconfig` with the HY350 family's DRAM block at 792 MHz, this tree and its identification string |
 | DRAM | DDR3 (type 3), 792 MHz; the HY350 profile's block word for word (`tpr0..tpr2` 0x4a2195 / 0x2423190 / 0x8b061, `tpr11/12` 0x44440000 / 0x5555) |
 | Panel | 1280×720, declared project id `0x34`; `panel_config.ini` has the same hash on both units (`7bffff88...`), its timings not posted |

@@ -8,7 +8,7 @@ Who made what, where it comes from, and what is deliberately absent.
 [cstenger/allwinner-h713-mainline](https://github.com/cstenger/allwinner-h713-mainline) at commit `8860991`. What of his tree
 is still in the working tree, and what is not, is told in "Left out on purpose" below; his kernel patches are the part
 that stayed. His commits up to `8860991` are still in this repository's git history. On top of them,
-`mainline/patches/kernel/series` carries 384 patches:
+`mainline/patches/kernel/series` carries 385 patches:
 
 | Origin | Patches | Note |
 |---|---|---|
@@ -42,6 +42,7 @@ that stayed. His commits up to `8860991` are still in this repository's git hist
 | Calum Chisholm (GitHub `calumchisholm`), pull request #17 | `0359` | the IR table of the HY300 Pro X1BQ's remote: 13 further commands at NEC address 0x00, read by him from raw pulse timings on his unit (10.11.2026). His patch, his `From:`; it came as `0352` and carries the next free number here. Not measured by us |
 | well0nez | `0360` | the text of one warning of the HDMI receiver's driver. Own work |
 | well0nez, after Calum Chisholm's measurements | `0361` | the device tree of the LCD_2C_713_5755A, his board (issue #16): the HY200 QZ713DF A1's tree with the elog addresses he measured. Written here, he is named as co-author |
+| well0nez | `0362` | the HY300 2023's tree takes the AFBD handoff words both other ADT-3 display firmwares leave. Own work; assumed for this unit, not read on it |
 
 cstenger says the same in his own `PROVENANCE.md` (in his repository at `8860991`): "the bulk of the H713 driver support … originates
 from well0nez". The direction of the debt runs both ways - his arm64 work is what made the 6.18 line
