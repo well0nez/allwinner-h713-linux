@@ -154,6 +154,7 @@ Read again when it changes, no restart:
 | `look` | `pill` | `pill` (dark translucent panel), `bare` (lines with a soft shadow) |
 | `scale` | 1.0 | 0.5..2 - 720p and 1080p panels get the same proportions at 1.0 |
 | `seconds` | 2.5 | 0.5..10 - how long an overlay stays after the last event |
+| `dim` | 0.42 | 0.3..0.94 - the opacity of what the launcher page, the settings page (it reads the same line) and the countdown draw as secondary or not selected: the rows that are not chosen with their icons, the clock header, the key hints. 0.42 is the mock-up's, calm on a monitor in a dark room; on a projector in a lit room it can vanish and 0.8 reads clearly. The chosen row does not move (0.94). A board sets it with `OSD_DIM` ([boards](../../boards/README.md)) |
 
 The look was chosen on mock-ups on 11.10.2026: the pill at the bottom; a square card in the middle was rejected.
 

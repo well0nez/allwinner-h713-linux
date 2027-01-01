@@ -69,6 +69,7 @@ Sourced as shell, so `KEY=value`, no spaces around `=`. Keys:
 | `IR_KEYS` | optional: `SCANCODE=KEY_NAME` words, separated by spaces, for keys of this board's IR remote that the shared kernel keymap gives another key (`0x98=KEY_RECORD`: a source key that is the HY300's focus key there). The image gets `/etc/udev/rules.d/71-h713-ir-keys.rules`, which udev's keyboard builtin applies to the IR receiver when it appears; the key then reaches `h713-keys` and `launcher_keys` as that name. Not set: no file |
 | `FOCUS_STEPS` | optional: 1..100 - the travel of one press of a focus key in msteps (h713-keys' `focus_steps` in the image's `/etc/h713/keys.conf`); unset: 20. For a board whose whole travel is short |
 | `HOSTNAME_BOARD` | optional: the device's name in the network, written by `build-rootfs.sh --board` into `/etc/hostname` and `/etc/hosts`; unset: `BOARD_ID`. Before 11.10.2026 every image was `hy310`, and two boxes in one network collided (TODO 5.18) |
+| `OSD_DIM` | optional: a number from 0.3 to 0.94 - the opacity h713-osd draws what is not selected with, on the launcher page and the settings page (`osd.conf` `dim`; the default 0.42 is the mock-up's, calm on a monitor in a dark room); `rootfs/install-projekt.sh` writes it into the image's `osd.conf`, a value outside the range or not a number stops the build. Unset: the default |
 
 `STATUS` follows the vocabulary of the installer profiles
 (`installer/h713/profiles/__init__.py`, `STATUS_VALUES`):

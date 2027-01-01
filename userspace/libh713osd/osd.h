@@ -84,6 +84,9 @@ int osd_icon_by_name(const char *name);
  * of the whole page, ARGB, fully opaque, and the lit pill of the chosen row, a little lighter (RGB). */
 #define OSD_PAGE_GROUND	0xff0b0e0du
 #define OSD_PAGE_PILL	0x1c2321u
+/* How strongly the page draws what is not chosen, as opacity 0..1: the rows that are not chosen with their icons, the header and the
+ * key hints. The mock-up has 0.42, calm on a monitor in a dark room; a projector in a lit room can lose it. h713-osd sets it from osd.conf `dim`; the default stands until then. */
+extern float osd_dim;
 /* Nothing of the launcher but the ground may lie in the outer 5 % of the page on each side (96 px left and right, 54 px
  * top and bottom at 1080p; 64 and 36 at 720p) - the part of a projected wall that is cut off or distorted most. */
 #define OSD_SAFE_PERCENT 5

@@ -105,6 +105,10 @@ void test_command(void)
 {
 	if (!strcmp(cmdline, "dump"))
 		dump();
+	else if (!strcmp(cmdline, "dim")) {
+		printf("dim %.2f\n--\n", osd_dim);
+		fflush(stdout);
+	}
 	else if (!strncmp(cmdline, "snap ", 5))
 		snap(cmdline + 5);
 	else if (!strncmp(cmdline, "sleep ", 6))
