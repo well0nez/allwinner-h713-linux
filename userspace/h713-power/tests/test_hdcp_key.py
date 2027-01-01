@@ -80,6 +80,31 @@ class Bind(unittest.TestCase):
         with open(self.m.FW_PATH_PARAM) as f:
             self.assertEqual(f.read(), "\n")
 
+    def test_boot_without_the_key_loads_the_driver(self):
+        """A device that was never given the item (issue #11): nothing else loads the driver at boot."""
+        with open(self.m.PARTLABEL, "wb") as f:
+            f.write(bytes(4 * self.m.SLOT))
+        self.assertEqual(self.main(), 0)
+        self.assertEqual(self.calls, [["modprobe", self.m.MODUL]])
+        self.assertFalse(os.path.exists(self.m.FW_DIR))
+        self.m.modul_geladen = lambda: True             # by hand later: the running driver is left alone
+        self.assertEqual(self.main(), 0)
+        self.assertEqual(len(self.calls), 1)
+
+    def test_check_without_the_key_still_says_no(self):
+        with open(self.m.PARTLABEL, "wb") as f:
+            f.write(bytes(4 * self.m.SLOT))
+        self.assertEqual(self.main("--check"), 1)
+        self.assertEqual(self.calls, [])
+
+    def test_the_unit_runs_its_fallback_after_a_failure(self):
+        """systemd skips ExecStartPost when ExecStart fails, unless ExecStart carries the minus."""
+        unit = os.path.join(os.path.dirname(TOOL), "..", "..", "..", "etc", "systemd", "system", "h713-hdcp-key.service")
+        with open(unit) as f:
+            lines = f.read().splitlines()
+        self.assertIn("ExecStart=-/usr/local/sbin/h713-hdcp-key", lines)
+        self.assertIn("ExecStartPost=-/sbin/modprobe sun50i-h713-hdmirx", lines)
+
     def test_bind_with_the_key_lying_there(self):
         self.assertEqual(self.main("--bind", "hdmi-rx"), 0)
         self.assertEqual(self.seen, [("hdmi-rx", self.payload, 0o600, self.m.FW_DIR)])

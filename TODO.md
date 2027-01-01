@@ -817,6 +817,11 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       gezeigtem Bild ein DRM-Syncobj. HY310, 01.01.2027: +34,6/s mit Debians Paket, 0,0/s mit dem Fix (45 s; Pause, Springen, HEVC ebenso).
       `kodi-bin` wird aus Debians Quellpaket mit einem Patch gebaut (`build-all.sh` Schritt 6e). **Nicht gemessen:** acht Stunden am Stück, L018.
       Bringt Debian ein neues Kodi, bleibt der Abbild-Bau stehen: `KODI_VER` nachziehen und prüfen, ob der Patch noch nötig ist.
+- [x] 2.157 (erledigt 01.01.2027, HY310, drei Starts) **Gerät ohne HDCP-2.2-Schlüssel: kein HDMI-Treiber, kein `h713-tv`, kein Launcher.** `h713-hdcp-key` endete
+      mit Fehler, systemd lässt dann `ExecStartPost` aus, und sonst lädt den Treiber beim Start niemand. Souks' Protokoll vom 23.11. (#11) zeigt genau das
+      (`item 'hdcpkeyV22' not found`); `test1` bis `test4` haben den Fehler. Nachgestellt mit leerem Speicher: altes Skript ohne Treiber und ohne `h713-tv`, neues
+      Skript mit beidem, mit echtem Schlüssel wie vorher. Dass seine Wand deshalb schwarz war, ist damit nicht gesagt: auch das Logo aus U-Boot fehlte.
+      Dazu: das Skript stoppte fest `h713-tv@video1`; die Nummer wechselt (HY310 am 01.01.: `video3`). Offen, klein: von Hand neu laden geht nicht ("Module is in use").
 
 ## 3 Geparkt — mit Wiedereinstiegsbedingung
 

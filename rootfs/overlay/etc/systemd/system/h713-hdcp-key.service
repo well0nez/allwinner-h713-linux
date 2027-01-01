@@ -11,7 +11,9 @@ ConditionPathExists=/sys/module/firmware_class/parameters/path
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/sbin/h713-hdcp-key
+# The minus: whatever becomes of the script, the line after it has to run. systemd skips ExecStartPost when
+# ExecStart fails, and then nothing loads the driver and there is no picture (issue #11).
+ExecStart=-/usr/local/sbin/h713-hdcp-key
 RemainAfterExit=yes
 # Load the driver without a key anyway, so that the picture does not hang on HDCP.
 ExecStartPost=-/sbin/modprobe sun50i-h713-hdmirx
