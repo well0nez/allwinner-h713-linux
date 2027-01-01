@@ -452,3 +452,4 @@
 0358-arm64-dts-h713-hy300-2023-the-fw202312-unit-s-afbd-handoff-words.patch
 0359-media-rc-keymaps-h713-the-hy300-pro-x1bq-remote-at-nec-address-0x00.patch
 0360-media-h713-hdmirx-the-converter-warning-says-that-no-source-is-a-normal-case.patch
+0361-arm64-dts-h713-add-the-LCD_2C_713_5755A-board-dts.patch

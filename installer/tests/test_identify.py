@@ -161,6 +161,16 @@ class Images(unittest.TestCase):
                          [p[:3] for p in get("hy300_pro")["layout"]["partitions"]])
         self.assertEqual(get(key)["mips"]["revisions"], get("hy300_pro")["mips"]["revisions"])
 
+    def test_the_x1bq_is_a_board_of_its_own(self):
+        # issue #16: its owner had it as a variant of hy200_qz713df_a1; it shares that board's DRAM words and table
+        from h713.profiles import expected_features
+        key, a1 = "lcd_2c_713_5755a", "hy200_qz713df_a1/projector05061226"
+        self.assertEqual(match_profiles(dict(expected_features(get(key))))[:2], (key, [key]))
+        self.assertEqual([p[:3] for p in get(key)["layout"]["partitions"][:-1]], [p[:3] for p in get(a1)["layout"]["partitions"][:-1]])
+        self.assertEqual(sum(get(key)["layout"]["partitions"][-1][1:3]), get(key)["layout"]["disk_sectors"] - 33)
+        strip = lambda d: {k: v for k, v in d.items() if k != "source"}
+        self.assertEqual(strip(get(key)["dram"]), strip(get(a1)["dram"]))
+
     def test_every_t08_table_is_whole(self):
         # 25 entries from the first usable sector on, none missing, none overlapping, UDISK to the last usable sector
         from h713.profiles import get as profile

@@ -1,0 +1,35 @@
+From 0137a74c4a30390f1acae65a200d9ff5e47d097c Mon Sep 17 00:00:00 2001
+From: well0nez <8986239+well0nez@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 03:27:23 +0100
+Subject: [PATCH 116/116] sunxi: h713: the X1BQ remote's power key starts the
+ board from the gate
+
+NEC address 0x00 as the original HY300's remote, command 0xa8. Run by its
+owner from the eMMC: a cold start from the remote alone (pull request #3,
+commit 44e0e989348). One more entry in a table every board carries.
+
+Co-authored-by: Calum Chisholm <900054+calumchisholm@users.noreply.github.com>
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ board/sunxi/h713_gate_ir.c | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/board/sunxi/h713_gate_ir.c b/board/sunxi/h713_gate_ir.c
+index 7d125822d66..78cb04ba993 100644
+--- a/board/sunxi/h713_gate_ir.c
++++ b/board/sunxi/h713_gate_ir.c
+@@ -77,11 +77,12 @@ static u32 saved_clk, saved_bgr, saved_cfg1, saved_pull0;
+ static const u16 h713_gate_ir_power[] = {
+ 	0x021d,			/* HY310 remote */
+ 	0x0014,			/* original HY300 remote */
++	0x00a8,			/* HY300 PRO+ X1BQ remote (NEC address 0x00 as well) */
+ };
+ 
+ /*
+- * A frame is address, ~address, command, ~command, each LSB first. Both
+- * remotes send the plain form, so both complements are checked.
++ * A frame is address, ~address, command, ~command, each LSB first. All
++ * the remotes send the plain form, so both complements are checked.
+  */
+ static int nec_frame(u32 data)
+ {

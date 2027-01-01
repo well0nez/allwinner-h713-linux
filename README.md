@@ -84,6 +84,7 @@ the circuit board, and one board is sold in several projectors.
 | [`hy350`](boards/hy350/) | HY350 (2024) | DDR3 792 MHz | 1920x1080 (0x30) | profile only |
 | [`l018`](boards/l018/) | L018 (2025) | DDR3 792 MHz | 1920x1080 dual (0x30) | **verified** (26.10.2026, `doku/222`), release image since `v0.97.1-beta`; headphones and HDCP 2.2 not tested |
 | [`losei-x9`](boards/losei-x9/) | LOSEI X9 (2024) | DDR3 744 MHz | 1280x720 (**0x33**) | partial - reported in [issue #3](https://github.com/well0nez/allwinner-h713-linux/issues/3) (25.10.2026), nothing of ours has run on it |
+| [`lcd-2c-713-5755a`](boards/lcd-2c-713-5755a/) | "HY300 PRO+" (2025, Einyoumily, X1BQ) | DDR3 792 MHz | 1280x720 (0x34) | partial - its owner runs his own build (issue #16); an image of this board has not run yet |
 | [`ta033-v1.7-38f4`](boards/ta033-v1.7-38f4/) | Heelly HY320 Mini | DDR3, not certain | 1280x720 (0x34) | fact sheet only, no profile and no image |
 
 **The rule: no image for a board nobody has tested.** A board becomes *verified* when its owner reports a green run of a

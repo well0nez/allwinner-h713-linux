@@ -1164,6 +1164,13 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       HY300 Pro, darum dessen Gerätebaum), Steckbrief `ta033-v1.7-38f4` (PR #29, ohne Profil, Speicherwerte unsicher), Abschnitt in `hy350` (PR #30).
       **Offen:** #13 (eMMC-Größe und `REPORT.txt` fehlen, am 01.12. erbeten), #25 (zweites HY320 mit 14 942 208 Sektoren: `identify`-Zeile fehlt, er will
       sie lesen), PR #28: welcher Funkchip (AIC8800D80 laut Text, die Familie hat AIC8801). Nichts davon ist auf einem dieser Geräte gelaufen.
+- [ ] 4.23 **LCD_2C_713_5755A, "HY300 PRO+ X1BQ" (calumchisholm, Issue #16) als eigenes Board** (Marco 01.12.2026; gebaut 01.01.2027, Zweig `versuch/profile-januar`):
+      Profil, Board-Ordner, Kernel `0361`, U-Boot-Grundkonfiguration mit PH15/PH8/PH9 hinter einem Board-Schalter (Fork-Zweig `versuch/lcd-2c-713-5755a`,
+      `0137a74c4a3`), Power-Taste seiner Fernbedienung (`0x00a8`) für alle. Aus PR #19/#20 die Schalter `launcher_keys`, `volume_offset_db`, `dim`,
+      `HOSTNAME_PRETTY`, `at_start`, alle ohne Wirkung, solange ein Board sie nicht setzt. Nicht übernommen: die Treiberstärke aus `u-boot#3` (zwei statt
+      vier Bit je Pin, traf PH4, PF3 und PB2). `hy310`, `hy200_qz713df_a1` und `hy300_2023` sind Objekt für Objekt gleich bis auf die Tastentabelle.
+      **Offen:** Lauf am HY310 (Launcher mit Home, Lautstärke, Einstellungsseite wie vorher), TEST-Abbild für ihn, der weiße Schirm (#22).
+      Beantwortet, ohne ihn: seine display.bin `4628cbaf` hat im Fork längst eine Zeile ("HY300 Pro+ 2025 (LPDDR3)").
 
 ## 5 Installer und Werkzeuge
 
