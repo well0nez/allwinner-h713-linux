@@ -1169,7 +1169,9 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       `0137a74c4a3`), Power-Taste seiner Fernbedienung (`0x00a8`) für alle. Aus PR #19/#20 die Schalter `launcher_keys`, `volume_offset_db`, `dim`,
       `HOSTNAME_PRETTY`, `at_start`, alle ohne Wirkung, solange ein Board sie nicht setzt. Nicht übernommen: die Treiberstärke aus `u-boot#3` (zwei statt
       vier Bit je Pin, traf PH4, PF3 und PB2). `hy310`, `hy200_qz713df_a1` und `hy300_2023` sind Objekt für Objekt gleich bis auf die Tastentabelle.
-      **Offen:** Lauf am HY310 (Launcher mit Home, Lautstärke, Einstellungsseite wie vorher), TEST-Abbild für ihn, der weiße Schirm (#22).
+      HY310, 01.01.2027: die Programme mit den nicht gesetzten Schaltern verhalten sich wie vorher (Launcher, Lautstärkekurve, Einstellungsseite Bild für Bild,
+      Kodi; Marco an der Wand: "alles wie immer"). TEST-Abbild `v0.97.2-x1bqtest1` gebaut. **Offen:** sein Lauf, die Schalter mit gesetzten Werten,
+      die neue Tastentabelle im Power-Gate auf einem Gerät von uns (kommt mit der Abnahme des Release), der weiße Schirm (#22).
       Beantwortet, ohne ihn: seine display.bin `4628cbaf` hat im Fork längst eine Zeile ("HY300 Pro+ 2025 (LPDDR3)").
 
 ## 5 Installer und Werkzeuge
