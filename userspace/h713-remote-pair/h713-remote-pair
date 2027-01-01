@@ -52,6 +52,11 @@ ACTION_DIRECT = 0x01
 #: Pairing adverts until this many seconds after a pairing of our own are the ones that led to it (the
 #: remote stops advertising once it is connected; on the G-EU the last one came 0.6 s before the link).
 OFFER_GRACE = 1.0
+#: watch without a bonded remote: for SEARCH_FOR seconds after its start, and after a bond went away, it searches
+#: almost all the time; then only SEARCH_SHORT seconds in every SEARCH_EVERY. A search takes the radio from the
+#: Wi-Fi: on an HY300 T08, whose remote is infrared only, the box's own access point was seen in 10 of 32 scans
+#: while watch searched and in 31 of 32 with it stopped (its owner, #31).
+SEARCH_FOR, SEARCH_SHORT, SEARCH_EVERY = 300.0, 6, 20.0
 DEVICE_LINE = re.compile(r"(?:\[NEW\] )?Device ([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}) (?:Name: )?(.+)$")
 
 
@@ -381,10 +386,11 @@ def bonded(ctl: Ctl, names):                     # [(addr, name, connected, rand
     return [tuple(d[:4]) for d in out if d[4]]
 
 
-def run_pair(ctl: Ctl, names, timeout: float, addr=None, adopt=None) -> int:
+def run_pair(ctl: Ctl, names, timeout: float, addr=None, adopt=None, quiet=False) -> int:
     found = scan_for(ctl, names, timeout, addr)
     if found is None:
-        print("no remote in pairing mode within %ds (hold LEFT + RIGHT on the stock remote)" % timeout)
+        if not quiet:
+            print("no remote in pairing mode within %ds (hold LEFT + RIGHT on the stock remote)" % timeout)
         return EXIT_NOT_FOUND
     print("found %s %s" % found)
     rc = pair(ctl, found[0], timeout)
@@ -459,8 +465,10 @@ def cmd_reconnect(ctl: Ctl, a) -> int:
 def cmd_watch(ctl: Ctl, a) -> int:
     offers = PairingOffers(a.monitor, a.mgmt)
     devs = []
+    eager = time.monotonic() + a.search_for
     while True:
         offers.event.clear()
+        pause = a.interval
         # The bonded remotes of the last round first: a round of bluetoothctl costs 1.5 s.
         stale = offers.asking(d[0] for d in devs)
         rc = EXIT_OK
@@ -471,8 +479,17 @@ def cmd_watch(ctl: Ctl, a) -> int:
                 # bluetoothd sets the kernel's auto-connect to any advert when it loads or pairs the remote
                 if offers.needs_direct(addr):
                     offers.set_direct(addr, random)
+            if devs:
+                eager = time.monotonic() + a.search_for     # a bond dropped later is searched for at once
             if not devs:
-                rc = run_pair(ctl, a.name, a.timeout, adopt=None if blind else offers.adopt)
+                search = a.timeout
+                if time.monotonic() > eager:
+                    search = min(a.timeout, SEARCH_SHORT)
+                    pause = max(a.interval, SEARCH_EVERY - search)
+                    if eager:
+                        print("no remote so far: searching %d s in every %d s from now on" % (search, search + pause))
+                        eager = 0
+                rc = run_pair(ctl, a.name, search, adopt=None if blind else offers.adopt, quiet=not eager)
                 offers.paired()
             elif (not offers.asking(d[0] for d in devs) and not any(d[2] for d in devs)
                     and (blind or offers.waking(devs[0][0]))):
@@ -489,7 +506,7 @@ def cmd_watch(ctl: Ctl, a) -> int:
             devs = []
         if a.once:
             return rc
-        offers.event.wait(a.interval)
+        offers.event.wait(pause)
 
 
 def main(argv=None) -> int:
@@ -510,6 +527,8 @@ def main(argv=None) -> int:
     s = sub.add_parser("watch", help="reconnect a bonded remote; pair only if none is known")
     s.add_argument("--interval", type=float, default=3.0)
     s.add_argument("--timeout", type=int, default=20)
+    s.add_argument("--search-for", type=float, default=SEARCH_FOR,
+                   help="seconds of steady searching while no remote is bonded, then in intervals (%d)" % SEARCH_FOR)
     s.add_argument("--once", action="store_true", help="one round, then exit")
     s.add_argument("--monitor", default=os.environ.get("H713_HCI_MONITOR", ""),
                    help="read HCI monitor frames from this file instead of the kernel (tests; env H713_HCI_MONITOR)")

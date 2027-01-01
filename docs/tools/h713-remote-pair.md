@@ -36,6 +36,12 @@ twice, the remote paired by a second Left + Right; the one-press pairing over a 
 measured with the remote (`TODO.md` 2.92). The remote reconnected at the first key after a reboot and
 after a wake on both boards (`doku/174`, `doku/217`).
 
+**While no remote is bonded** `watch` searches almost all the time for five minutes after its start, and again after a bond was
+dropped; then 6 seconds in every 20. A search takes the radio from the Wi-Fi: on an HY300 T08, whose remote is infrared only,
+the box's own access point showed up in 10 of 32 scans while `watch` searched all the time, and in 31 of 32 with it stopped
+([#31](https://github.com/well0nez/allwinner-h713-linux/pull/31)). Pairing later than that can take a few seconds longer: keep Left + Right held;
+`systemctl restart h713-remote-pair` starts the five minutes again. The intervals are tested on the host, not measured on a device yet.
+
 **What it does not do.** Infrared needs no pairing. The IR mouse key (`0x66`) sends only the vendor's
 pairing request and starts nothing here (the owner, 17.10.2026). Other remotes may use another key
 combination; stock's name list (`bt_list.ini`) is what the script matches. Bluetooth is down in a
