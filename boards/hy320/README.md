@@ -20,6 +20,15 @@ installed on it the same day.
 | Stock | an Android 11 system (`eng.projector.20241024.162050`, ARMv7 kernel 5.4.99) on the ADT-3 Android 10 vendor build 6245789; vendor U-Boot 2018.05-00018 of 19.04.2024, ARISC of the same day |
 | Wi-Fi | AIC8800D80 on SDIO (its firmware set is the HY310's, some `_u02` files differ) |
 
+## A second unit with a smaller eMMC
+
+Issue #25 (robyy2k, 15.12.2026), read over ADB only: the vendor build, the display firmware, all panel timings and the DRAM words are
+those above; its eMMC has **14 942 208** sectors (`UDISK` 7846879, all else the same size) and its system build is
+`eng.projector.20241226.174652`. Another owner named the same build (#9). An image is cut for one eMMC size, so this unit needs a variant
+of its own, as the HY300 T08 has. It is not added yet: what the installer judges a unit by (the hashes of U-Boot, SCP and device tree)
+ADB does not show, and its owner wants to read them with `h713-install identify`. Until then the installer finds no profile or refuses the
+size; the TEST image of this page is not for it.
+
 ## Where the facts come from
 
 - **The dump** - the owner's eMMC, 7 818 182 656 B, read over ADB (`dd` of `/dev/block/mmcblk0`, which

@@ -1159,6 +1159,11 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       `arbeit/installer-reinstall-projekt-20261201/BERICHT.md`):** Ursache nachgestellt und behoben: `_board_from_dump()` übernahm die
       Project-ID des Vollabzugs nicht (TEST-Abbild über unser Layout mit Vollabzug im `--dump`-Ordner), dazu `fmacfw_patch.bin` in
       der AIC8801-Liste (gilt auch für 4.17). Tests grün, an keinem Gerät gemessen. **Offen:** Antwort, test3, sein Lauf.
+- [ ] 4.22 **Geräte-Profile Januar 2027** (Marco, 01.01.2027: Profil für jedes sauber belegte Gerät, Testabbild nur für die, die testen wollen; Zweig
+      `versuch/profile-januar`). Drin: T08 `fw20241211` (PR #28, catalinb13), T08 `fw20241225` (#23, AiSchwarz; DRAM des T08, Display-Firmware und Tabelle des
+      HY300 Pro, darum dessen Gerätebaum), Steckbrief `ta033-v1.7-38f4` (PR #29, ohne Profil, Speicherwerte unsicher), Abschnitt in `hy350` (PR #30).
+      **Offen:** #13 (eMMC-Größe und `REPORT.txt` fehlen, am 01.12. erbeten), #25 (zweites HY320 mit 14 942 208 Sektoren: `identify`-Zeile fehlt, er will
+      sie lesen), PR #28: welcher Funkchip (AIC8800D80 laut Text, die Familie hat AIC8801). Nichts davon ist auf einem dieser Geräte gelaufen.
 
 ## 5 Installer und Werkzeuge
 
