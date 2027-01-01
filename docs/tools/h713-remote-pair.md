@@ -40,7 +40,8 @@ after a wake on both boards (`doku/174`, `doku/217`).
 dropped; then 6 seconds in every 20. A search takes the radio from the Wi-Fi: on an HY300 T08, whose remote is infrared only,
 the box's own access point showed up in 10 of 32 scans while `watch` searched all the time, and in 31 of 32 with it stopped
 ([#31](https://github.com/well0nez/allwinner-h713-linux/pull/31)). Pairing later than that can take a few seconds longer: keep Left + Right held;
-`systemctl restart h713-remote-pair` starts the five minutes again. The intervals are tested on the host, not measured on a device yet.
+`systemctl restart h713-remote-pair` starts the five minutes again. On the HY310 the stock remote paired that way at the first try (01.01.2027, 4.7 s from found to connected, after a wait the
+owner called "a bit"). What the intervals bring the access point is not measured.
 
 **What it does not do.** Infrared needs no pairing. The IR mouse key (`0x66`) sends only the vendor's
 pairing request and starts nothing here (the owner, 17.10.2026). Other remotes may use another key

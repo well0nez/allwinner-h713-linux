@@ -823,8 +823,9 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       Skript mit beidem, mit echtem Schlüssel wie vorher. Dass seine Wand deshalb schwarz war, ist damit nicht gesagt: auch das Logo aus U-Boot fehlte.
       Dazu: das Skript stoppte fest `h713-tv@video1`; die Nummer wechselt (HY310 am 01.01.: `video3`). Offen, klein: von Hand neu laden geht nicht ("Module is in use").
 - [ ] 2.158 **`h713-remote-pair watch` sucht nach fünf Minuten nur noch in Intervallen** (6 s in je 20 s; 01.01.2027, smj-0712s Messung in #31: der eigene
-      Zugangspunkt war bei Dauersuche in 10 von 32 Suchläufen zu sehen, ohne sie in 31 von 32). Tests auf dem PC grün. **Am Gerät messen:** Koppeln mit
-      Links+Rechts nach Ablauf der fünf Minuten (HY310), und der Zugangspunkt auf einem Gerät ohne Bluetooth-Fernbedienung (T08, #7).
+      Zugangspunkt war bei Dauersuche in 10 von 32 Suchläufen zu sehen, ohne sie in 31 von 32). Tests auf dem PC grün. HY310, 01.01.2027: gekoppelt
+      während der Intervalle, beim ersten Versuch, 4,7 s von gefunden bis verbunden (Marco: "dauert dann immer n bisschen, aber es klappt"; die Wartezeit davor
+      nicht gemessen). **Offen:** der Zugangspunkt auf einem Gerät ohne Bluetooth-Fernbedienung (T08, #7).
 
 ## 3 Geparkt — mit Wiedereinstiegsbedingung
 
