@@ -1,0 +1,17 @@
+Description: destroy the previous EGL fence before a buffer is rendered again
+ AfterRenderHook() creates a fence after every render and overwrote the one of
+ the render before; a frame shown more than once leaked one EGL sync and one
+ DRM syncobj each time (25 fps on 60 Hz: 35 per second). Kodi's master and
+ Piers branches destroy it first; Omega (21.x) does not.
+Origin: same change as in xbmc/xbmc master
+Bug: https://github.com/well0nez/allwinner-h713-linux/issues/24
+--- a/xbmc/cores/VideoPlayer/VideoRenderers/HwDecRender/RendererVAAPIGLES.cpp
++++ b/xbmc/cores/VideoPlayer/VideoRenderers/HwDecRender/RendererVAAPIGLES.cpp
+@@ -247,6 +247,7 @@ bool CRendererVAAPIGLES::UploadTexture(i
+ 
+ void CRendererVAAPIGLES::AfterRenderHook(int index)
+ {
++  m_fences[index]->DestroyFence();
+   m_fences[index]->CreateFence();
+ }
+ 

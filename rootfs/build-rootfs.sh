@@ -88,6 +88,7 @@ H713_TV_SRC="$PROJECT_ROOT/userspace/h713-tv"
 H713_TV_BIN="$H713_TV_SRC/h713-tv.aarch64-linux-gnu"
 MESA_TAR="$PROJECT_ROOT/mainline/build/out/mesa-panfrost-25.0.7.tar"   # rootfs/mesa/build-mesa.sh
 LIBVA_TAR="$PROJECT_ROOT/mainline/build/out/libva-v4l2-request-1.2.tar" # rootfs/libva/build-libva.sh; laid in by profiles media and desktop
+KODI_DEB=       # rootfs/kodi/build-kodi.sh; default: the one kodi-bin .deb in mainline/build/out; for the profile desktop
 NOTICE_DIR="$PROJECT_ROOT/mainline/build/out/notice"   # release/build-all.sh: SOURCES and the notices of the boot chain and the kernel
 H713_PQ_SRC="$PROJECT_ROOT/userspace/h713-pq"
 
@@ -120,6 +121,9 @@ on top and installs the project parts (h713-tv, kernel modules, h713-pq).
                         ${LIBVA_TAR#"$PROJECT_ROOT"/}); laid in by --profile media and by --profile desktop (with
                         rootfs/overlay-va/: environment, the unit drop-in); media also lays rootfs/overlay-media/
                         (mpv.conf); "none" leaves the driver out
+  --kodi FILE          the kodi-bin package out of rootfs/kodi/build-kodi.sh (default: the one in
+                        mainline/build/out/), installed by --profile desktop in place of Debian's;
+                        "none" takes Debian's, whose Kodi leaks kernel memory during playback
   --notice DIR         the licence notices release/build-all.sh assembles (default:
                         ${NOTICE_DIR#"$PROJECT_ROOT"/}): SOURCES with the revisions
                         of the boot chain and the kernel, tf-a/, crust/, linux/, static/, licenses/;
@@ -178,6 +182,7 @@ while (($#)); do
 	--h713-tv)        H713_TV_BIN=${2:?missing value for --h713-tv}; shift 2 ;;
 	--mesa)           MESA_TAR=${2:?missing value for --mesa}; shift 2 ;;
 	--libva)          LIBVA_TAR=${2:?missing value for --libva}; shift 2 ;;
+	--kodi)           KODI_DEB=${2:?missing value for --kodi}; shift 2 ;;
 	--notice)         NOTICE_DIR=${2:?missing value for --notice}; shift 2 ;;
 	--authorized-key)  AUTHORIZED_KEY=${2:?missing value for --authorized-key}; shift 2 ;;
 	--wifi-env)        WIFI_ENV=${2:?missing value for --wifi-env}; shift 2 ;;
@@ -228,6 +233,12 @@ WANT_VA=0
 if has_profile media || has_profile desktop; then WANT_VA=1; fi
 WANT_LIBVA=0
 if ((WANT_VA)) && [[ "$LIBVA_TAR" != none ]]; then WANT_LIBVA=1; fi
+# Kodi: Debian's kodi-bin with the patches of rootfs/kodi, a local .deb in the bootstrap like the mesa dummies
+WANT_KODI=0
+if has_profile desktop && [[ "$KODI_DEB" != none ]]; then
+	WANT_KODI=1
+	[[ -n "$KODI_DEB" ]] || KODI_DEB=$(ls "$PROJECT_ROOT"/mainline/build/out/kodi-bin_*_arm64.deb 2>/dev/null | tail -1) || true
+fi
 # the overlay directories to lay, in order: overlay-va/ (the VA wiring, shared) before the profiles' own
 OVERLAY_NAMES=()
 if ((WANT_VA)); then OVERLAY_NAMES+=(va); fi
@@ -474,6 +485,11 @@ build_equivs() {
 		dpkg-deb --root-owner-group -Zgzip --build "$dir/$name" "$dir/$name.deb" >/dev/null || die "dpkg-deb failed for $f"
 		debs+=("$dir/$name.deb")
 	done
+	if ((WANT_KODI)); then
+		[[ -f "$KODI_DEB" ]] || die "no kodi-bin package${KODI_DEB:+ at $KODI_DEB} (rootfs/kodi/build-kodi.sh makes it; --kodi none takes Debian's)"
+		install -m 0644 "$KODI_DEB" "$dir/kodi-bin.deb"
+		debs+=("$dir/kodi-bin.deb")
+	fi
 	local IFS=,
 	echo "${debs[*]}"
 }
@@ -541,6 +557,7 @@ dry_run() {
 	info "-- $n packages beyond minbase"
 	info "plus the mesa dummies out of rootfs/equivs/ (built with dpkg-deb, local .deb files in the bootstrap):"
 	local f; for f in "$EQUIVS_DIR"/*.control; do info "    $(sed -n 's/^Package: //p' "$f") $(sed -n 's/^Version: //p' "$f")"; done
+	if ((WANT_KODI)); then info "plus kodi-bin of rootfs/kodi in place of Debian's: ${KODI_DEB:-<mainline/build/out/kodi-bin_*_arm64.deb>}"; fi
 	EQUIVS_INC="<$(ls "$EQUIVS_DIR"/*.control | wc -l) local .deb files>"; EQUIVS_WORK="<work>/equivs"
 	echo
 
@@ -643,7 +660,7 @@ if ((WIFI_IS_DEFAULT)); then
 fi
 
 say "1/6 mmdebstrap --variant=minbase${PROFILES:+ (profile $PROFILES)}"
-info "mesa dummies: $(basename -a ${EQUIVS_INC//,/ } | paste -sd' ')"
+info "local packages (the mesa dummies$( ((WANT_KODI)) && echo ", kodi-bin" )): $(basename -a ${EQUIVS_INC//,/ } | paste -sd' ')"
 mapfile -t MMARGV < <(mmdebstrap_argv)
 # replace the placeholder argument '<output>.tar' with the real path
 for i in "${!MMARGV[@]}"; do
@@ -706,6 +723,16 @@ if [[ "$MESA_TAR" != none ]]; then
 	info "mesa: $(tar -tf "$MESA_TAR" | grep -c "\.so") libraries, $(du -sh "$TREE/usr/local/lib" | cut -f1) under /usr/local/lib ($(basename "$MESA_TAR"))"
 else
 	info "mesa: none (--mesa none)"
+fi
+# Kodi came in with the bootstrap; what makes it differ from Debian's goes next to the licence notices: patches, script, README
+pkg_version() { awk -v p="$1" '$0 == "Package: " p { f = 1 } f && /^Version: / { print $2; exit }' "$TREE/var/lib/dpkg/status"; }
+KODI_VERSION=
+if ((WANT_KODI)); then
+	KODI_VERSION=$(dpkg-deb -f "$KODI_DEB" Version)
+	install -d -m 0755 "$TREE/usr/local/share/doc/kodi-h713/patches"
+	install -m 0644 "$HERE"/kodi/patches/0*.patch "$HERE/kodi/patches/series" "$TREE/usr/local/share/doc/kodi-h713/patches/"
+	install -m 0644 "$HERE/kodi/build-kodi.sh" "$HERE/kodi/README.md" "$TREE/usr/local/share/doc/kodi-h713/"
+	info "kodi-bin: $KODI_VERSION (rootfs/kodi)"
 fi
 # The VA-API driver for the hardware decoders (rootfs/libva/build-libva.sh), with profile media or desktop: one module under
 # /usr/local/lib/dri, which libva finds through LIBVA_DRIVERS_PATH (overlay-va/etc/environment.d). No ldconfig needed.
@@ -885,6 +912,7 @@ fi
 	echo "  Debian $SUITE/$ARCH from $(bootstrap_sources | sed 's/^deb //; s/ main$//' | paste -sd';' | sed 's/;/; /g'); every source package and its version: DEBIAN-SOURCES"
 	if [[ "$MESA_TAR" != none ]]; then echo "  Mesa: /usr/local/share/doc/mesa/README"; fi
 	if ((WANT_LIBVA)); then echo "  libva-v4l2-request: /usr/local/share/doc/libva-v4l2-request/SOURCE"; fi
+	if ((WANT_KODI)); then echo "  kodi-bin $KODI_VERSION: Debian's source package kodi of the version before +0h713, patched: /usr/local/share/doc/kodi-h713/"; fi
 	if ((! SKIP_PROJECT)); then echo "  this project's programs: userspace/, rootfs/ and installer/ of the repository"; fi
 } >> "$NOTICE_DST/SOURCES"
 python3 "$PROJECT_ROOT/release/notice.py" debian-sources "$TREE/var/lib/dpkg/status" > "$NOTICE_DST/DEBIAN-SOURCES"
@@ -999,6 +1027,13 @@ if ((WANT_VA)); then
 		t "va: driver licence and source note"    test -f "$TREE/usr/local/share/doc/libva-v4l2-request/COPYING" -a -f "$TREE/usr/local/share/doc/libva-v4l2-request/SOURCE"
 		t "va: the Corresponding Source rides along" test -f "$TREE/usr/local/share/doc/libva-v4l2-request/source/patches/series" -a -f "$TREE/usr/local/share/doc/libva-v4l2-request/source/build-libva.sh"
 	fi
+fi
+# Kodi with the patches of rootfs/kodi: the package is the one built here, and the rest of Kodi is of the Debian version it was built
+# from (an older kodi-bin beside a newer kodi-data would mean Debian has an update this image holds back)
+if ((WANT_KODI)); then
+	t "kodi: kodi-bin is this project's ($KODI_VERSION)" test "$(pkg_version kodi-bin)" = "$KODI_VERSION"
+	t "kodi: kodi-data and kodi are Debian's of the same version" test "$(pkg_version kodi-data)/$(pkg_version kodi)" = "${KODI_VERSION%+0h713.*}/${KODI_VERSION%+0h713.*}"
+	t "kodi: the patches ride along"          test -f "$TREE/usr/local/share/doc/kodi-h713/patches/series" -a -f "$TREE/usr/local/share/doc/kodi-h713/build-kodi.sh"
 fi
 # Profile media only: mpv's own configuration, the 10 bit shader, and the GStreamer decoder elements the decoder tests use.
 if has_profile media; then
@@ -1161,6 +1196,7 @@ MANIFEST="$OUT_DIR/hy310-rootfs.manifest"
 	echo "mesa=$( [[ "$MESA_TAR" == none ]] && echo none || echo "${MESA_TAR#"$PROJECT_ROOT"/}" )"
 	echo "profile=${PROFILES:-none}"
 	echo "libva=$( ((WANT_LIBVA)) && echo "${LIBVA_TAR#"$PROJECT_ROOT"/}" || echo none )"
+	echo "kodi=$( ((WANT_KODI)) && echo "$KODI_VERSION" || echo "Debian's" )"
 	echo "notice=${NOTICE_DIR#"$PROJECT_ROOT"/}"
 	echo "mesa_dummies=$(sed -n 's/^Package: //p' "$EQUIVS_DIR"/*.control | paste -sd,)"
 	echo "crust=$( [[ -n "$CRUST_BIN" ]] && echo "$BOARD-crust.bin $(sha256sum "$CRUST_BIN" | cut -c1-16)" || echo none )"

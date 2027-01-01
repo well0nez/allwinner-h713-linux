@@ -813,6 +813,10 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       die Stoß-Erkennung von `h713-keystone` bei einer echten Lageänderung (nur Host-Test; Stöße selbst sind am Gerät gemessen).
       Offen, klein: startet ein Programm, bevor je eine HDMI-Quelle da war, meldet der Treiber "converter: still on bypass ... the picture is
       green" (nachgestellt); die später gesteckte Quelle hat richtige Farben. Ohne Signal soll die Meldung schweigen oder das sagen.
+- [ ] 2.156 **Kodi mit dem Fence-Fix im Abbild (`rootfs/kodi/`, Issue #24).** Debians Kodi 21.2 verliert bei der Wiedergabe über VA-API je erneut
+      gezeigtem Bild ein DRM-Syncobj. HY310, 01.01.2027: +34,6/s mit Debians Paket, 0,0/s mit dem Fix (45 s; Pause, Springen, HEVC ebenso).
+      `kodi-bin` wird aus Debians Quellpaket mit einem Patch gebaut (`build-all.sh` Schritt 6e). **Nicht gemessen:** acht Stunden am Stück, L018.
+      Bringt Debian ein neues Kodi, bleibt der Abbild-Bau stehen: `KODI_VER` nachziehen und prüfen, ob der Patch noch nötig ist.
 
 ## 3 Geparkt — mit Wiedereinstiegsbedingung
 

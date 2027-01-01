@@ -40,14 +40,15 @@
 #
 # --profile NAME[,NAME] (media side project): the rootfs gets the packages-NAME.txt lists and the overlay-NAME/ trees on top of the
 # base (build-rootfs.sh --profile), e.g. --profile media,desktop. With a profile of the media family (media, desktop) the VA-API
-# driver is cross-built first (step 6d, rootfs/libva/build-libva.sh) and laid in (build-rootfs.sh --libva). The image is named
-# $IMAGE_NAME-$VERSION-<profiles joined by '-'> (e.g. h713-hy310-v0.97-media-desktop), and the stamp says "profile:" and "libva:".
+# driver is cross-built first (step 6d, rootfs/libva/build-libva.sh) and laid in (build-rootfs.sh --libva); with desktop also Kodi
+# (step 6e, rootfs/kodi/build-kodi.sh, in a Debian container of its own, about a quarter of an hour). The image is named
+# $IMAGE_NAME-$VERSION-<profiles joined by '-'> (e.g. h713-hy310-v0.97-media-desktop), and the stamp says "profile:", "libva:" and "kodi:".
 # A profile image is not a release image (build-rootfs.sh warns when the tree is over the 500 MiB of doku/107 section 7.1).
 #
 # Order (doku/116 P4):
 #   1 bl31  1b crust  2 U-Boot (+ split SPL/proper + environment with CRC)  2b installer U-Boot (ums)
 #   2b2 probe U-Boot (h713_probe)  2c sunxi-fel (trap door)  3 kernel (+ modules)
-#   4 aic8800  5 Debian keyring (pinned)  6 sysroot + h713-tv, h713-osd cross-built (6b mesa, 6c h713-warp, 6d libva with --profile)  7 rootfs
+#   4 aic8800  5 Debian keyring (pinned)  6 sysroot + h713-tv, h713-osd cross-built (6b mesa, 6c h713-warp, 6d libva, 6e kodi with --profile)  7 rootfs
 #   8 ext4 inputs  9 image  10 check (with --vendor: the full self-test)  11 stamp
 #
 # Runs on the work machine and drives the container h713-build (doku/50 §Bauen);
@@ -230,6 +231,8 @@ if [[ -n "$PROFILES" ]]; then
 fi
 # The VA-API driver goes with the media family (build-rootfs.sh --libva lays it in for media and for desktop).
 WANT_LIBVA=0; [[ ",$PROFILES," == *,media,* || ",$PROFILES," == *,desktop,* ]] && WANT_LIBVA=1
+# Kodi with this project's patches (build-rootfs.sh --kodi) belongs to the profile that has Kodi.
+WANT_KODI=0; [[ ",$PROFILES," == *,desktop,* ]] && WANT_KODI=1
 NAME="$IMAGE_NAME-$VERSION$PROFILE_SUFFIX"
 ((TEST_IMAGE)) && NAME="$NAME-TEST"        # the name is the first place it has to say so
 OUT="$MAINLINE/build/out"
@@ -369,7 +372,7 @@ if ((!DRY)); then
 	[[ -z $left ]] || die "an earlier run of this checkout still runs in the container (pids ${left% }): let it end, or stop it with: podman exec -u root $CONTAINER kill ${left% }"
 	exec 3>&2   # a trap runs under the redirection of the step at hand: the line goes to the script's own stderr
 	stopped() { printf '\nstopped (%s): the steps with a stamp stay, the same command again goes on from there\n' "$1" >&3; exit "$2"; }
-	trap 'stopped SIGINT 130' INT; trap 'stopped SIGTERM 143' TERM; trap 'stop_run >/dev/null 2>&1 || true' EXIT
+	trap 'stopped SIGINT 130' INT; trap 'stopped SIGTERM 143' TERM; trap '[[ -z ${KODI_PID:-} ]] || kill "$KODI_PID" 2>/dev/null; stop_run >/dev/null 2>&1 || true' EXIT
 fi
 ((DRY)) || { TOOLS=$(in_container 'clang --version | head -1; command -v mmdebstrap mke2fs depmod dtc >/dev/null || exit 1') \
 	|| die "tools are missing in the container (mmdebstrap/mke2fs/depmod/dtc)"; sed 's/^/    /' <<< "$TOOLS"; }   # TOOLS is an input of every step
@@ -378,7 +381,7 @@ for f in "$INSTALLER/h713-mkimage" "$INSTALLER/mkimage-inputs.sh" "$ROOTFS/build
 done
 [[ -z "$VENDOR" || -d "$VENDOR/boot/mips" ]] || die "--vendor $VENDOR does not look like an h713-extract output (no boot/mips/)"
 mkdir -p "$OUT" "$DELIVERY"
-((DRY)) && { info "would build: bl31$( ((WANT_STANDBY)) && echo ' with SYSTEM_SUSPEND')${CRUST_DEFCONFIG:+, crust $CRUST_DEFCONFIG}, U-Boot ($UBOOT_BASE + $UBOOT_RELEASE_ROLE${DRAM_CLK:+ + DRAM $DRAM_CLK MHz}$( [[ -n "${CRUST_DEFCONFIG:-}" ]] && ((WANT_STANDBY)) && echo " + scp")) + env, installer U-Boot ($UBOOT_BASE + $UBOOT_INSTALLER_ROLE${DRAM_CLK:+ + DRAM $DRAM_CLK MHz}), probe U-Boot ($UBOOT_PROBE_DEFCONFIG), sunxi-fel, kernel + modules (BOARD=$BOARD, $KERNEL_DTB), aic8800, keyring, sysroot + h713-tv${PROFILES:+, libva (profile $PROFILES)}, rootfs${PROFILES:+ (profile $PROFILES)}, inputs, image $NAME"; exit 0; }
+((DRY)) && { info "would build: bl31$( ((WANT_STANDBY)) && echo ' with SYSTEM_SUSPEND')${CRUST_DEFCONFIG:+, crust $CRUST_DEFCONFIG}, U-Boot ($UBOOT_BASE + $UBOOT_RELEASE_ROLE${DRAM_CLK:+ + DRAM $DRAM_CLK MHz}$( [[ -n "${CRUST_DEFCONFIG:-}" ]] && ((WANT_STANDBY)) && echo " + scp")) + env, installer U-Boot ($UBOOT_BASE + $UBOOT_INSTALLER_ROLE${DRAM_CLK:+ + DRAM $DRAM_CLK MHz}), probe U-Boot ($UBOOT_PROBE_DEFCONFIG), sunxi-fel, kernel + modules (BOARD=$BOARD, $KERNEL_DTB), aic8800, keyring, sysroot + h713-tv${PROFILES:+, libva (profile $PROFILES)}$( ((WANT_KODI)) && echo ", kodi"), rootfs${PROFILES:+ (profile $PROFILES)}, inputs, image $NAME"; exit 0; }
 
 # --- 1. bl31 ---------------------------------------------------------------
 # The notices that travel with BL31 (TODO 7.20 e; build-rootfs.sh lays $OUT/notice into the image): TF-A's licence, the copyright
@@ -698,6 +701,25 @@ if ((WANT_LIBVA)); then
 	info "driver tarball $(stat -c %s "$LIBVA_TAR") bytes, upstream ${LIBVA_COMMIT:0:12} + $LIBVA_PATCHES patches"
 fi
 
+# --- 6e. Kodi: Debian's kodi-bin with the patches of rootfs/kodi ----------------
+# The one step that does not run in $CONTAINER: Kodi links Debian trixie's libraries, so build-kodi.sh starts a Debian container of
+# its own and takes it away again, also after an abort. Its inputs are the script (version, patches' order) and the patches.
+KODI_DEB=
+if ((WANT_KODI)); then
+	say "6e/11 kodi-bin cross-built (Debian's package + the patches of rootfs/kodi; rootfs/kodi/build-kodi.sh)"
+	IN=(); inp "format 1"; tree_in kodi "$ROOT" rootfs/kodi ":!rootfs/kodi/README.md"   # not in_common: a quarter of an hour for a changed comment in this script
+	KODI_DEB="$OUT/kodi-bin_$(sed -n 's/^KODI_VER=[0-9]*:\([^ ]*\).*/\1/p' "$ROOT/rootfs/kodi/build-kodi.sh")+0h713.$(sed -n 's/^H713_REV=\([0-9]*\).*/\1/p' "$ROOT/rootfs/kodi/build-kodi.sh")_arm64.deb"
+	if ! stamp_fits kodi; then
+		JOBS="$JOBS" OUT="$OUT" "$ROOT/rootfs/kodi/build-kodi.sh" > "$OUT/kodi-cross.log" 2>&1 & KODI_PID=$!
+		wait "$KODI_PID" || { tail -20 "$OUT/kodi-cross.log"; die "kodi build failed (log: $OUT/kodi-cross.log, $OUT/kodi-build.log)"; }
+		KODI_PID=   # (the EXIT trap of step 0 ends it after an abort)
+		[[ -f "$KODI_DEB" ]] || die "no $KODI_DEB"
+		grep "patches applied" "$OUT/kodi-cross.log" | sed 's/^ *//; s/^/    /'
+		stamp_write kodi -- "$KODI_DEB"
+	fi
+	info "$(basename "$KODI_DEB") $(stat -c %s "$KODI_DEB") bytes"
+fi
+
 # --- the image's SOURCES (TODO 7.20 e) ---------------------------------------
 # The revisions the boot chain and the kernel were built from, for README's source statement; build-rootfs.sh adds the root file
 # system's part (the Debian suites, Mesa, libva) below it. No path of this machine and no build time in it.
@@ -733,14 +755,14 @@ say "7/11 rootfs ($DEBIAN_SUITE/arm64${PROFILES:+, profile $PROFILES}, mmdebstra
 in_common; tree_in rootfs "$ROOT" rootfs ":!rootfs/tests" userspace tools/tse_dump.py "boards/$BOARD"; inp "rootfs BOARD=$BOARD VARIANT=$VARIANT PROFILES=$PROFILES STANDBY=$WANT_STANDBY LIBVA=$WANT_LIBVA"
 inp "debian $DEBIAN_SUITE $DEBIAN_MIRROR keyring $KEYRING_DEB_SHA256 sysroot ${SYSROOT_STAMP##*/}"; [[ -z "$WIFI_ENV" ]] || inp "wifi-env $(sha < "$WIFI_ENV")"
 [[ -f "$ROOTFS/wifi.env" ]] && inp "local wifi.env $(sha < "$ROOTFS/wifi.env")"   # ignored by git, read by build-rootfs.sh when there is no --wifi-env
-for r in bl31 kernel aic8800 userspace mesa warp; do in_step $r; done; [[ -f "$OUT/scp.bin" ]] && in_step crust; ((WANT_LIBVA)) && in_step libva
+for r in bl31 kernel aic8800 userspace mesa warp; do in_step $r; done; [[ -f "$OUT/scp.bin" ]] && in_step crust; ((WANT_LIBVA)) && in_step libva; ((WANT_KODI)) && in_step kodi
 if ! stamp_fits rootfs; then
 	write_sources > "$NOTICE/SOURCES"
 	CRUST_ARGS=; [[ -f "$OUT/scp.bin" ]] && CRUST_ARGS="--crust $(c "$OUT")/scp.bin"
 	((WANT_STANDBY)) && CRUST_ARGS="$CRUST_ARGS --standby"
 	# --no-ext4: only the tar goes on (step 8 makes the image's own ext4 out of it). build-rootfs.sh's bench ext4 is
 	# --image-size 1G and unread here; it broke the build when the profile tree grew past 1 GiB (16.10.2026, 1152 MiB).
-	in_container_root "cd $(c "$ROOTFS") && ./build-rootfs.sh --board $BOARD ${VARIANT:+--variant $VARIANT} --keyring $(c "$KEYRING") --modroot $(c "$MODROOT") --h713-tv $(c "$TV") --mesa $(c "$MESA") --notice $(c "$NOTICE") --no-ext4 ${PROFILES:+--profile $PROFILES} ${LIBVA_TAR:+--libva $(c "$LIBVA_TAR")} ${WIFI_ENV:+--wifi-env $(c "$WIFI_ENV")} $CRUST_ARGS" > "$OUT/rootfs-build.log" 2>&1 || { grep -E "^error:|acceptance failed|^!!" "$OUT/rootfs-build.log" | tail -8; die "rootfs build failed (log: $OUT/rootfs-build.log)"; }
+	in_container_root "cd $(c "$ROOTFS") && ./build-rootfs.sh --board $BOARD ${VARIANT:+--variant $VARIANT} --keyring $(c "$KEYRING") --modroot $(c "$MODROOT") --h713-tv $(c "$TV") --mesa $(c "$MESA") --notice $(c "$NOTICE") --no-ext4 ${PROFILES:+--profile $PROFILES} ${LIBVA_TAR:+--libva $(c "$LIBVA_TAR")} ${KODI_DEB:+--kodi $(c "$KODI_DEB")} ${WIFI_ENV:+--wifi-env $(c "$WIFI_ENV")} $CRUST_ARGS" > "$OUT/rootfs-build.log" 2>&1 || { grep -E "^error:|acceptance failed|^!!" "$OUT/rootfs-build.log" | tail -8; die "rootfs build failed (log: $OUT/rootfs-build.log)"; }
 	grep -E "tree size|wifi.env from|acceptance" "$OUT/rootfs-build.log" | sed 's/^/    /' | head -4
 	stamp_write rootfs -- "$ROOTFS/out/hy310-rootfs.tar" "$ROOTFS/out/hy310-rootfs.manifest"
 fi
@@ -866,6 +888,7 @@ STAMP="$DELIVERY/$NAME.BUILD.txt"
 	else
 		echo "libva:    none (the base image carries no VA-API driver)"
 	fi
+	if [[ -n "$KODI_DEB" ]]; then echo "kodi:     $(basename "$KODI_DEB" _arm64.deb | sed 's/_/ /') (rootfs/kodi/patches/series), deb sha256 $(sha256sum "$KODI_DEB" | cut -c1-16)"; fi
 	echo "sources:  Debian $(sed -n 's/^bootstrap_sources=//p' "$ROOTFS/out/hy310-rootfs.manifest") ($(sed -n 's/^mirror=//p' "$ROOTFS/out/hy310-rootfs.manifest"), security: security.debian.org/debian-security) -- a profile image bootstraps from the suite, its -updates and its -security, the base image from the suite alone"
 	echo "rootfs packages: dpkg status $(tar -xOf "$ROOTFS/out/hy310-rootfs.tar" ./var/lib/dpkg/status | sha256sum | cut -c1-16) -- the tar repeats only while those Debian suites are at this state"
 	echo "U-Boot:   $(strings -n 8 "$OUT/uboot-proper-release.bin" | grep -m1 '^U-Boot 20')"

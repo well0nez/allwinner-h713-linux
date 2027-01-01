@@ -104,7 +104,8 @@ The settings page (package S, `userspace/h713-settings`) draws with the same `os
 
 ## The decoders, the VA-API driver and Mesa (`rootfs/`)
 
-Hardware video decoding on the H713 has three user-space parts, none of them a Debian package as shipped.
+Hardware video decoding on the H713 has three user-space parts, none of them a Debian package as shipped. Kodi, which plays through them, is Debian's
+package with one patch (`rootfs/kodi/`, GPL-2.0-or-later; the same change as in Kodi's own `master`).
 
 - **VA-API driver** (`rootfs/libva/`): Ondrej Jirman's (megi) [libva-v4l2_request](https://xff.cz/git/libva-v4l2_request/),
   v1.2 plus one README commit, `cac6ece0e23ac1f944dd3af266680aff0c3184df`, **GPL-3.0-or-later** (`COPYING`, the licence line of
