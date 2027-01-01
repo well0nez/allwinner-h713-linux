@@ -68,7 +68,7 @@ int test_key(int ms)
 {
 	static const struct { const char *name; int key; } names[] = {
 		{ "up", KE_UP }, { "down", KE_DOWN }, { "left", KE_LEFT }, { "right", KE_RIGHT }, { "ok", KE_OK }, { "back", KE_BACK },
-		{ "home", KE_HOME }, { "power", KE_POWER }, { "volup", KE_VOL_UP }, { "voldown", KE_VOL_DOWN }, { "mute", KE_MUTE },
+		{ "launcher", KE_LAUNCHER }, { "home", KE_HOME }, { "power", KE_POWER }, { "volup", KE_VOL_UP }, { "voldown", KE_VOL_DOWN }, { "mute", KE_MUTE },
 		{ "focusup", KE_FOCUS_UP }, { "focusdown", KE_FOCUS_DOWN },
 	};
 

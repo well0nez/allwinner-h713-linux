@@ -431,6 +431,36 @@ class KeysTest(unittest.TestCase):
         self.assertEqual(self.osds.lines, ["launcher 0;HDMI 1080p60;hdmi:HDMI input;film:Kodi;>power:Standby"])   # 59.94 -> 60
         self.assertEqual(sorted(calls), [("event0", True), ("event1", True)])      # the IR receiver and the remote, no keyboard
 
+    def test_launcher_keys_opens_the_launcher_on_the_named_key(self):
+        """A remote with a source key can give Home to Kodi: keys.conf launcher_keys = KEY_RECORD"""
+        self.launcher_d()
+        with open(os.path.join(self.root, "etc/h713/keys.conf"), "w") as f:
+            f.write("launcher_keys = KEY_RECORD\n")
+        calls = self.grabs()
+        self.press("record")
+        self.press("record", value=0)       # the grab waits for the release of the launcher key, as for Home
+        self.run_once()
+        self.assertEqual(self.osds.lines, ["launcher 0;HDMI 1080p60;hdmi:HDMI input;film:Kodi;>power:Standby"])
+        self.assertEqual(sorted(calls), [("event0", True), ("event1", True)])
+
+    def test_launcher_keys_leaves_home_to_kodi(self):
+        self.launcher_d()
+        with open(os.path.join(self.root, "etc/h713/keys.conf"), "w") as f:
+            f.write("launcher_keys = KEY_RECORD\n")
+        calls = self.grabs()
+        self.keys("home")                   # no longer the launcher's: it reaches Kodi (browser_home), nothing is held
+        self.run_once()
+        self.assertEqual(self.osds.lines, [])
+        self.assertEqual(calls, [])
+
+    def test_launcher_keys_default_is_home(self):
+        self.assertEqual(self.mod.Config().launcher_codes(), {172})
+
+    def test_launcher_keys_rejects_an_unknown_name(self):
+        with open(os.path.join(self.root, "etc/h713/keys.conf"), "w") as f:
+            f.write("launcher_keys = KEY_NOPE\n")
+        self.assertEqual(self.mod.Config().launcher_codes(), {172})
+
     def test_the_grab_waits_for_the_release_of_home(self):
         """15.10.2026: a grab while Home is down lost its release for cage, cage held Home down and Kodi repeated it at 30 Hz"""
         self.launcher_d()
