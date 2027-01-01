@@ -85,7 +85,8 @@ cd mainline/external/u-boot
 git am ../../../uboot-h713/0*.patch
 ```
 
-The working tree is on branch `h713-hy310` (`SERIES.txt` names the head and the count); the patches are the mirror, not the source. A board still in test can
+The submodule stands on the fork's branch `h713-hy310-next` (`SERIES.txt` names the head and the count): `h713-hy310` is what ran on
+the boards here, `0114` to `0116` follow there once they have; the patches are the mirror, not the source. A board still in test can
 have a branch of its own next to it (`hy300-pro-ab`), which this mirror does not carry.
 
 `0017`-`0021` are the gate, the SMM heap, the elog option, the GP5 messages and the
