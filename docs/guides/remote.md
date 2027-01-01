@@ -8,7 +8,8 @@ the HY300PRO-G-EU also talks Bluetooth, which adds the air mouse; pair it once.
 ## Pair the Bluetooth remote
 
 1. Hold **Left + Right** on the remote until its LED blinks.
-2. The projector bonds it by itself within a few seconds (`h713-remote-pair status` says so over SSH).
+2. The projector bonds it by itself within a few seconds (`h713-remote-pair status` says so over SSH). When it has been on for more
+   than five minutes without a paired remote, it looks for one only every 20 seconds: keep the keys held a little longer.
 3. From then on it reconnects at the first key press, also after a reboot. Until the link is up the
    keys arrive over infrared, so nothing is lost.
 
@@ -32,5 +33,6 @@ projector pairs it afresh ([h713-remote-pair](../tools/h713-remote-pair.md)).
 
 Over infrared both remotes send the same keys; on the HY300's remote the focus keys are the one with
 the double arrow and the one with the screen symbol. The size of a volume or focus step is in
-`/etc/h713/keys.conf` ([h713-keys](../tools/h713-keys.md)); how the keys reach Linux is
+`/etc/h713/keys.conf` ([h713-keys](../tools/h713-keys.md)). A remote with a key of its own for the input can give that one to the
+launcher and leave Home to Kodi: `launcher_keys` in the same file, set in the image of the HY300 PRO+ X1BQ. How the keys reach Linux is
 [the remote subsystem page](../subsystems/remote.md).

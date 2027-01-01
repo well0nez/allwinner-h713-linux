@@ -91,6 +91,10 @@ which is what the automatic wrote last.
 The key lives in `/etc/h713/keystone.conf`; the settings page's "After a move" buttons write it and restart
 the unit.
 
+A knock is not a move: when the projector comes to rest where it was, nothing is applied (since 31.12.2026). And a projector that
+is switched on where it stands is never moved, so nothing would correct it: `at_start = on` in the same file adds one run when the box
+starts. It is off as shipped and does nothing while `after_move = off`.
+
 ### The calibration mask
 
 ```

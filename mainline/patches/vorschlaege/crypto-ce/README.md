@@ -217,7 +217,7 @@ abgleichen.“ Der Einbauort bleibt offen, Schritt 4 wird nicht entschieden.
   erst bei der Senke.~~ **Beantwortet 05.10.2026: ja.** Ein Transfer in die Senke, während die TV-Domäne noch
   stromlos ist, läuft in der Engine durch (ESR 0) und rastet nichts ein — die Firmware sieht das Bit nie gesetzt.
   Der Push muss nach dem Einschalten der Domäne und vor der MIPS-Freigabe passieren
-  ([docs/subsystems/hdcp.md](../../../docs/subsystems/hdcp.md)).
+  ([docs/subsystems/hdcp.md](../../../../docs/subsystems/hdcp.md)).
 * **Wer `0x06840093` Bit 0 setzt** und ob HDCP 1.4 danach wirklich funktioniert. **Beantwortet 05.10.2026:
   HDCP 1.4 funktioniert**, am Bild abgenommen (gelöschte Senke als Kontrolle, dreimal `Desired` → Push →
   `Enabled`). Das Register selbst ist als Abnahmekriterium untauglich: aus U-Boot gelesen liefert es 0x00,

@@ -3,9 +3,9 @@
 **The patch files here are generated, not maintained** (since 12.09.2026, P3):
 `git format-patch --no-signature 8fe568cdfc46..<head>` in the submodule checkout
 `mainline/external/u-boot` (branch `h713-hy310`, base is cstenger's `h713`),
-last regenerated on 13.11.2026 at the head `65d41a80b8b` (113 patches: `0106`-`0110` are minpeter's HY320 commits of well0nez/u-boot#1, `0111` the HY300 T08's base defconfig and tree, issue #7, `0112` the HY300 2023 firmware's display.bin row, base defconfig and tree, issue #8, `0113` the "ADT-3 2024-09" display.bin row, the LOSEI X9's and the issue #11 unit's; on the fork's `h713-hy310`). Verified the
-way a mirror should be: applying all 113 from the base produces a tree with the same
-hash as the head (`c937e704a7b0`; before: 112 patches, head `212454b3952`, tree `728a9643dac1`; before that: 111 patches, head `4f9fe56f46e`, tree `3e36d967626c`; before that: 110 patches, head `26f974b8d6a`, tree `48c416ec7c71`; before that: 105 patches, head `c97e5c6bb78d`, tree `1d0b87cde693`; before that: 102 patches, head `daa35622b0bf`, tree `ca817b83e490`; before that: 101 patches, head `61ea018712c8`, tree `595b6941482e`). `0095` is the HDCP 1.4 key path, `0096` stages scp.bin (crust) in DRAM for BL31,
+last regenerated on 01.01.2027 at the head `0137a74c4a3` (116 patches: `0106`-`0110` are minpeter's HY320 commits of well0nez/u-boot#1, `0111` the HY300 T08's base defconfig and tree, issue #7, `0112` the HY300 2023 firmware's display.bin row, base defconfig and tree, issue #8, `0113` the "ADT-3 2024-09" display.bin row, the LOSEI X9's and the issue #11 unit's, `0114` the panel lines PH19/PH15 of the HY300 2023, issue #11, not confirmed on the unit yet, `0115` the LCD_2C_713_5755A's base with its panel lines PH15/PH8/PH9, issue #16, `0116` its remote's power key in the gate). Verified the
+way a mirror should be: applying all 116 from the base produces a tree with the same
+hash as the head (`e0a51074d32d`; before: 113 patches, head `65d41a80b8b`, tree `c937e704a7b0`; before that: 112 patches, head `212454b3952`, tree `728a9643dac1`; before that: 111 patches, head `4f9fe56f46e`, tree `3e36d967626c`; before that: 110 patches, head `26f974b8d6a`, tree `48c416ec7c71`; before that: 105 patches, head `c97e5c6bb78d`, tree `1d0b87cde693`; before that: 102 patches, head `daa35622b0bf`, tree `ca817b83e490`; before that: 101 patches, head `61ea018712c8`, tree `595b6941482e`). `0095` is the HDCP 1.4 key path, `0096` stages scp.bin (crust) in DRAM for BL31,
 `0097` names the gate word of a standby that did not finish (`doku/179`), `0098` - `0100` are the HDCP
 hardening (no `h713_hdcp14_wait`, the record staged where EL3 says and one write per boot, the guard
 through the watchdog driver; measured over FEL, `doku/180`). `0101` hands a cold start's wait to crust, when crust can power off (`doku/191`). `0102` lets the remote's power key (both stock remotes, NEC) start the board from the gate, where no crust runs (22.10.2026, tested over FEL on the HY300PRO-G-EU). `0103` (local branch `versuch/l018`, 25.10.2026) is the L018's `CONFIG_H713_BOARD_L018` and `l018_defconfig`: the gate holds lamp and fan off (PB5 low, PB4 high), the board comes up at the stock std mode (lamp PWM2 50 %, fan PWM0 70 %), and the panel sequence sets PH9 low before the reset pulse and leaves PF6 alone - measured on the unit (dark gate, picture the right way round); without the option the HY310's code and data are byte-identical. `0104` (same branch) holds lamp and fan off from the SPL on, so the lamp no longer lights for a second before U-Boot and no white picture comes before the logo; `0105` lights the power key red in the gate and blue once the board starts (PL0 red, PL1 blue, both active low) - both seen on the unit by its owner (25.10.2026). `SERIES.txt` names base,
@@ -76,17 +76,16 @@ bus 1, eMMC at HS400 with all 26 partitions. The panic at the end is expected -
 
 ## Playing them back
 
-The series lies next to this file as 105 `git format-patch` files on `8fe568cdfc4`.
+The series lies next to this file as 116 `git format-patch` files on `8fe568cdfc4`.
 How many of them are upstream as PR #1, and what the rest is, is stated once in
 [`docs/uboot/README.md`](../docs/uboot/README.md).
 
 ```
 cd mainline/external/u-boot
-git am ../../../uboot-h713/00*.patch
+git am ../../../uboot-h713/0*.patch
 ```
 
-The working tree is on branch `h713-hy310` (22.10.2026: head `daa35622b0bf`, 102 commits
-on `8fe568c`); the patches are the mirror, not the source. A board still in test can
+The working tree is on branch `h713-hy310` (`SERIES.txt` names the head and the count); the patches are the mirror, not the source. A board still in test can
 have a branch of its own next to it (`hy300-pro-ab`), which this mirror does not carry.
 
 `0017`-`0021` are the gate, the SMM heap, the elog option, the GP5 messages and the
