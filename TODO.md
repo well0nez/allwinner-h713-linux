@@ -450,6 +450,8 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
 - [ ] 2.93 **Grün beim Initialisieren** (Marco 17.10.2026 am HY310, nach `doku/214` §3): beim Start ist kurz etwas Grünes zu sehen. Nicht
       untersucht: Zeitpunkt, Ebene (Video oder Primär), ob es ein ungefüllter NV12-Puffer der Warp-Übernahme ist (Nullen = Grün).
       Erst mit der Kamera der Box bzw. den Ebenenregistern je Vsync den Zeitpunkt messen, dann die Wurzel.
+      **02.01.2027, HY310:** beim Einschalten nichts Grünes aufgefallen; ein Neustart mit der Kamera der Box gefilmt, von 6 s nach dem Kernelstart bis
+      34 s kein Grün (ohne HDMI-Signal, nur der linke Teil des Bildes). Offen: die ersten 6 s und der Start mit einer Quelle.
 - [x] 2.94 (erledigt 20.10.2026 am G-EU, Ergebnis unten; "On start HDMI" einmal ansehen, 2.141) **Startfixe vom 17.10. am HY300PRO-G-EU nachmessen** (`doku/214` §2-3, c89234f, 8d22136, 47a29d9): Launcher beim Start vor dem
       HDMI-Bild (Journal: `launcher open` vor `plane 38 on`), Warp-Claim innerhalb 0,3 s nach `signal`, keine Zeile `drawn again` von
       h713-osd während des Starts; dazu einmal mit `On start: HDMI input` ansehen (der gerade Ring für ~0,14 s, `doku/214` §4).
@@ -497,6 +499,9 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       10-15° verdreht; Rechts bei rechter Seite höher, Grad an der Pille gegen den Aufbau, Nachlauf (heute erster Wert ~2 s, Salve ~4 s), 1 Grad je
       Taste, Papierstreifen-Rest, Auto keystone an/aus nach einem Anstoß, Reset keystone; rear/ceiling nur, wenn Marco sie nutzt (Vorzeichen dort nur
       gegen das Strahlenmodell belegt, Mythos 19.10.: Annahmen richtig).
+      **02.01.2027, HY310, 28 Grad nach oben geneigt: nicht bestanden als Bedienung.** Marco: "das verzieht sich richtig komisch". Die Rechnung stimmt
+      (Strahlenmodell: Rechteckfehler höchstens 0,15 % bis 32 Grad Neigung), aber eine falsche Zahl kippt die Oberkante dort um etwa 1 Grad je Schritt
+      (waagerecht 0,3) und bewegt alle vier Ecken statt fast nur einer Seite. Nach Auge ist das nicht einzustellen. Offen: eine Bedienung, die bei Neigung verständlich bleibt.
 - [ ] 2.104 **Turn to wall am HY300PRO-G-EU nachmessen** (nur am HY310 gemessen): `once --apply`-Zeit und Sensorlesezeit (HY310 1,93 s / 1,8 s),
       `turn_to_wall` setzen und `h713-warp ctl status` zurücklesen, ein Warmstart, danach Drehung 0 und die Ecken wie vorgefunden; Frageliste 2.103
       ohne Kamera.
