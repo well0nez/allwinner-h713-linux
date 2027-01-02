@@ -48,7 +48,7 @@ A row that changed is drawn alone and only its rectangle is shown. What is not s
 
 **The remote.** The launcher starts its entries detached and lets go of the remote's devices, so the page opens them
 itself - the Bluetooth remote (`1d5a:c081`) and the IR receiver (`sunxi-ir`), as h713-keys finds them - and holds them
-alone (`EVIOCGRAB`) while it is open: Kodi under cage gets nothing from the navigation. h713-keys and h713-power see nothing
+alone (`EVIOCGRAB`) while it is open, also a remote that connects only then (it looks once a second): Kodi under cage gets nothing from the navigation. h713-keys and h713-power see nothing
 meanwhile, so the keys that matter are done here: volume (`volume_step` of `keys.conf`; louder and quieter lift a mute),
 mute and the focus keys by the same commands as the rows, and a Power press goes to h713-power as the datagram h713-keys
 sends (`/run/h713-power.sock`, `down`) after the remote is given back; h713-power then starts the press itself, so a 3 s hold still powers off. Home and Back at the top close the page, and so does a launcher key other than Home (`launcher_keys` of `keys.conf`, e.g. a source key on `KEY_RECORD`), which ends like Back at the top so that the launcher opens again; so does
