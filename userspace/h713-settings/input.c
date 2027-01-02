@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
@@ -25,7 +26,10 @@
 #define MAXDEV 6
 
 static int fd[MAXDEV], nfd;
+static char node[MAXDEV][32];	/* the event node behind fd[i]; empty: a file of the tests' list */
 static bool grabbed;
+static bool live;		/* the devices come from sysfs, so they can come and go while the page is open */
+static double scanned_ms;	/* when sysfs was last looked through */
 static double stamp_ms;		/* the kernel's time (CLOCK_REALTIME) of the key input_key returned last: the key-to-wall measurement starts here */
 
 double input_stamp(void)
@@ -60,9 +64,13 @@ static void discover(void)
 	snprintf(base, sizeof(base), "%s/class/input", sys && *sys ? sys : "/sys");
 	d = opendir(base);
 	while (d && (e = readdir(d)) && nfd < MAXDEV) {
-		bool ble, ir;
+		bool ble, ir, held = false;
 
 		if (strncmp(e->d_name, "event", 5))
+			continue;
+		for (int i = 0; i < nfd; i++)
+			held |= !strcmp(node[i], e->d_name);
+		if (held)
 			continue;
 		snprintf(p, sizeof(p), "%s/%s/device/id/vendor", base, e->d_name);
 		read_line(p, vendor, sizeof(vendor));
@@ -76,10 +84,42 @@ static void discover(void)
 			continue;
 		snprintf(p, sizeof(p), "%s/%s", getenv("H713_SETTINGS_DEV") ? getenv("H713_SETTINGS_DEV") : "/dev/input", e->d_name);
 		if ((fd[nfd] = open(p, O_RDONLY | O_NONBLOCK | O_CLOEXEC)) >= 0)
-			nfd++;
+			snprintf(node[nfd++], sizeof(node[0]), "%.31s", e->d_name);
 	}
 	if (d)
 		closedir(d);
+}
+
+static double mono_ms(void)
+{
+	struct timespec t;
+
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return t.tv_sec * 1e3 + t.tv_nsec / 1e6;
+}
+
+static void drop(int i)
+{
+	close(fd[i]);
+	nfd--;
+	memmove(&fd[i], &fd[i + 1], (size_t)(nfd - i) * sizeof(fd[0]));
+	memmove(&node[i], &node[i + 1], (size_t)(nfd - i) * sizeof(node[0]));
+}
+
+/* A Bluetooth remote that connects while the page is open is a new event node (HY310, 02.01.2027: the page was opened over infrared,
+ * the remote connected five seconds later, and from then on its keys went to h713-keys and the page was dead). Once a second sysfs is
+ * looked through again; what is new is held like the others, and what cannot be held is left alone and tried again. */
+static void rescan(void)
+{
+	int had = nfd;
+
+	if (!live || mono_ms() - scanned_ms < 1000)
+		return;
+	scanned_ms = mono_ms();
+	discover();
+	for (int i = nfd - 1; i >= had; i--)
+		if (ioctl(fd[i], EVIOCGRAB, 1) && !getenv("H713_SETTINGS_DEV"))	/* (the tests' nodes are FIFOs) */
+			drop(i);
 }
 
 static void launcher_keys_load(void);
@@ -101,9 +141,11 @@ int input_open(void)
 				nfd++;
 		return nfd;
 	}
+	live = true;
+	scanned_ms = mono_ms();
 	discover();
 	for (int i = 0; i < nfd; i++)
-		if (ioctl(fd[i], EVIOCGRAB, 1)) {
+		if (ioctl(fd[i], EVIOCGRAB, 1) && !getenv("H713_SETTINGS_DEV")) {
 			fprintf(stderr, "h713-settings: the remote's device cannot be held: %s\n", strerror(errno));
 			input_close();
 			return 0;	/* a page the keys of which Kodi would share is worse than none */
@@ -120,7 +162,9 @@ void input_close(void)
 		close(fd[i]);
 	}
 	nfd = 0;
+	memset(node, 0, sizeof(node));
 	grabbed = false;
+	live = false;
 }
 
 #ifndef KEY_VOICECOMMAND
@@ -205,7 +249,7 @@ static int map(int code, int value)
 	return 0;
 }
 
-int input_key(int timeout_ms)
+static int key_once(int timeout_ms)
 {
 	struct pollfd p[MAXDEV];
 
@@ -218,11 +262,14 @@ int input_key(int timeout_ms)
 	}
 	if (poll(p, (nfds_t)nfd, timeout_ms) <= 0)
 		return KE_NONE;
-	for (int i = 0; i < nfd; i++) {
+	for (int i = nfd - 1; i >= 0; i--) {
 		struct input_event ev;
 
-		if (!(p[i].revents & POLLIN))
+		if (!(p[i].revents & POLLIN)) {
+			if (live && p[i].revents & (POLLERR | POLLHUP | POLLNVAL))
+				drop(i);	/* the remote went away: poll() would answer at once for ever */
 			continue;
+		}
 		if (read(fd[i], &ev, sizeof(ev)) == (ssize_t)sizeof(ev) && ev.type == EV_KEY) {
 			int k = map(ev.code, ev.value);
 
@@ -233,6 +280,24 @@ int input_key(int timeout_ms)
 		}
 	}
 	return KE_NONE;
+}
+
+/* the next key, or KE_NONE after timeout_ms at the latest; a wait is cut at the next look for new devices */
+int input_key(int timeout_ms)
+{
+	double end = mono_ms() + timeout_ms;
+
+	for (;;) {
+		double left = end - mono_ms(), look = scanned_ms + 1000 - mono_ms();
+		int k;
+
+		rescan();
+		if (!live || left <= look || left <= 0)
+			return key_once(left > 0 ? (int)left : 0);
+		k = key_once(look > 0 ? (int)look + 1 : 1);
+		if (k)
+			return k;
+	}
 }
 
 /* the press the page cannot take: h713-power's (the datagram h713-keys sends for a Power press with its launcher open). "down": the

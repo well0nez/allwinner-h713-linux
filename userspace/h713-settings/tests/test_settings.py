@@ -1764,6 +1764,48 @@ class Device(Base):
         self.assertTrue(wait_for(lambda: b.osd.closed))
         self.assertNotIn("page handover", b.osd.log)
 
+    def node(self, b, name, vendor="", product="", label=""):
+        """an event node in the fake sysfs and its device, a FIFO; the writer's end is b.fifos[-1]"""
+        ids = os.path.join(b.dir, "sys", "class", "input", name, "device", "id")
+        os.makedirs(ids)
+        for path, text in ((os.path.join(ids, "vendor"), vendor), (os.path.join(ids, "product"), product),
+                           (os.path.join(ids, "..", "name"), label)):
+            with open(path, "w") as f:
+                f.write(text + "\n")
+        path = os.path.join(b.dir, name)
+        os.mkfifo(path)
+        b.fifos.append((path, os.open(path, os.O_RDWR)))
+
+    def test_a_bluetooth_remote_that_connects_while_the_page_is_open(self):
+        """HY310, 02.01.2027: the page was opened over infrared, the Bluetooth remote connected five seconds later: a new event node,
+        which the page did not know. It has to take it, let go of it when it leaves, and take it again under its next number."""
+        b = self.box()
+        b.env["H713_SETTINGS_DEV"] = b.dir
+        b.fifos = []
+        self.node(b, "event7", label="sunxi-ir")
+        ir = b.fifos
+        b.start_device("Sound", devices=0)
+        b.fifos = ir
+        self.assertTrue(wait_for(lambda: len(b.osd.log) > 1, 5))
+        b.press(OK, RIGHT)
+        self.assertTrue(wait_for(lambda: b.tv.volume == 95, 5))
+        self.node(b, "event8", "1d5a", "c081", "Bluetooth remote")
+        time.sleep(1.5)
+        b.press(LEFT, device=1)
+        self.assertTrue(wait_for(lambda: b.tv.volume == 90, 5), "the remote that connected later is not heard")
+        shutil.rmtree(os.path.join(b.dir, "sys", "class", "input", "event8"))
+        os.close(b.fifos.pop()[1])                                     # the device is gone: its descriptor hangs up
+        ticks = lambda: sum(int(x) for x in open("/proc/%d/stat" % b.proc.pid).read().rsplit(")", 1)[1].split()[11:13])
+        before = ticks()
+        time.sleep(1.5)
+        self.assertLess(ticks() - before, 30, "the page spins on the remote that went away")
+        b.press(RIGHT)                                                 # infrared goes on
+        self.assertTrue(wait_for(lambda: b.tv.volume == 95, 5))
+        self.node(b, "event9", "1d5a", "c081", "Bluetooth remote")
+        time.sleep(1.5)
+        b.press(LEFT, device=1)
+        self.assertTrue(wait_for(lambda: b.tv.volume == 90, 5), "the remote that came back is not heard")
+
     def test_the_keys_drive_the_page(self):
         b = self.box().start_device("Sound")
         wait_for(lambda: len(b.osd.log) > 1)
