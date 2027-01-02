@@ -1,7 +1,7 @@
 # TODO — die eine Liste
 
 **Die einzige Todo-Liste dieses Projekts.** Neue Punkte hierher; erledigte nach §10 — nicht löschen.
-Changelog ist [RELEASES.md](RELEASES.md). Letzter Handoff: `doku/209` (13.10. nachts, 5.x-Runde abgeschlossen, alles in `main`). `known-issues.md` und `ROADMAP.md` beschreiben dem Leser,
+Changelog ist [RELEASES.md](RELEASES.md). Letzter Handoff: `doku/230` (01.01.2027). Alles Offene nach Gruppen sortiert: Durchsicht vom 02.01.2027. `known-issues.md` und `ROADMAP.md` beschreiben dem Leser,
 was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2026 aus `doku/151`.
 
 ## 1 Release — in dieser Reihenfolge
@@ -81,13 +81,6 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       - **12.10. abends, Generalprobe:** `build-all.sh --board hy310 --standby` aus einem frischen Worktree von `main` db558e3 (`CRUST_SRC`
         wie oben) baut in 28 min 48 s ein reproduzierbares Abbild (286 Patches); per FEL auf dem HY310 installiert und gemessen
         (`arbeit/hy310-main-20261012/BERICHT.md`). Der HY310 läuft damit `main`. Bleibt für 1.1a: 7.19 vorher, Release-Version, Tag
-- [ ] 1.2a **Z4 zweiter Boot** (~80 s nach Strom-an, Ursache unbekannt, Journal war flüchtig - **06.10.: ist es im
-      Abbild weiter**, `10-h713.conf` `Storage=volatile` schlägt `/var/log/journal`, `doku/155` §3): Journal im
-      Abbild persistent machen (`/var/log/journal`), ggf. pstore/ramoops, 5 weitere Kaltstarte beobachten
-      - 11.10. nachts: der G-EU startete um 04:57 neu, das Journal davor war weg - es war Marco (vor dem Schlafen); ohne ihn
-        wäre die Ursache nicht feststellbar gewesen (`doku/196` §3), ein weiterer Grund für das persistente Journal
-      - **25.10.2026 nachts, im Code (`versuch/kleinkram` 920d1b0f, `arbeit/kleinkram-20261025/`):** `Storage=persistent`, 32 MiB in 4-MiB-Dateien, `MaxLevelStore=info`, `/var/log/journal` im Abbild, Abnahme in `build-rootfs.sh` angepasst. Nicht gemessen: kein Abbild gebaut, am Gerät nichts gesehen; offen die fünf Kaltstarts. pstore/ramoops ist nicht konfiguriert (kein Defconfig-Eintrag, kein Reserved-Memory-Knoten).
-      - **26.10.2026 am G-EU:** das Journal ist dauerhaft (in `main` 8471a26b): nach drei Warmstarts vier Boots in `--list-boots`, der vorige bis "Journal stopped" lesbar, 6 MB. Offen bleibt der eigentliche Punkt (Z4 zweiter Boot: Kaltstarte beobachten); pstore/ramoops ist nicht konfiguriert.
 - [x] 1.2b (erledigt 26.10.2026: in `main` 36586276, am G-EU neu installiert und gemessen) **Reinstall über unser Layout verwirft `/etc/h713`** (wifi.env → AP-Modus, warp.conf, keystone,
       tvconfig): der Installer soll die Nutzer-Einstellungen wie die 44 Herstellerdateien zurücklesen und
       übernehmen — oder `build-all.sh --wifi-env` ist Pflicht. Bis dahin: Sicherung vorher (`/root/pre-v096`)
@@ -258,13 +251,6 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       **20.10.2026 abends am G-EU (Marco):** T0 Standby: Netzteil summt (leiser als HY310); T4b WLAN stromlos + Standby: Surren anders/lauter
       -> WLAN nicht die Quelle; Aus über crust: Surren anders, etwas weniger; HDMI gezogen: keine Änderung. HY350 nicht vergleichbar (eingebautes
       Netzteil). Nächster Schritt T5c (crust 'ARISC langsam', Kopie, FEL) mit Marco an einem anderen Abend.
-- [ ] 2.45 **Regel: wer auf Kanal 2 zeichnet, zeichnet verzerrt - Vorplanung Desktop** (`doku/192` §5.3-5.4): ein späterer
-      Compositor setzt die Trapez-Matrix als letzten Durchgang und zeichnet die Einblendung davor; Kanal 2 gehört dann dem Desktop
-      (Alpha je Bildpunkt über der Video-Ebene); Zeichnen und Ausgabeort trennen; DRM-Master heute `h713-tv`, später der
-      Compositor - nichts dauerhaft an `h713-tv` binden; fbcon bleibt unverzerrte Notfallkonsole, die Alltags-Konsole wird ein
-      Terminal im Desktop (ersetzt 2.7a, sobald der Desktop kommt)
-      - 11.10.: vorbereitet - Zeichnen (`libh713osd`) und Ausgabe (`h713-osd` + Kanal in `h713-tv`) sind getrennt, die Matrix eine
-        Bibliothek (`libh713geom`); `docs/architecture.md` "The display stack". Der Desktop selbst steht aus
 
 - [x] 2.65 (erledigt 22./23.10.2026, Marcos eigentliche Frage: U-Boot `0102` (gate-ir) - im Gate startet die Power-Taste beider Fernbedienungen die Box, am G-EU per FEL und nach der Installation, am HY310 nach der Installation, UART `gate: remote power key (NEC 0014)` bzw. `(NEC 021d)`; `arbeit/medien/gate-ir/`) **Frage (Marco 12.10.): weckt IR auch aus dem Aus über crust, wie aus dem Standby?** Am HY310 bestanden (`doku/190`: Taste,
       IR, Selbstwecken), am G-EU "Taste oder Fernbedienung weckt" (`doku/188`). Mit dem Kernel aus `main` 234282c am G-EU nachmessen,
@@ -663,10 +649,6 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       auf einer Seite (h713-settings) und im Ausschalt-Countdown (h713-power liest dafür den Mausknoten der Fernbedienung). Nur Host-Tests;
       offen: Sichtprüfung mit Marcos Fernbedienung (`maus-ok/PRUEFPAKET.md`, dazu `/proc/bus/input/devices` vorher und `top` auf h713-power
       bei bewegtem Zeiger - über ~2 % den Mausknoten erst mit dem Countdown öffnen). Die Wecken-Lücke ist Bluetooth (2.130b).
-- [ ] 2.134 **HY300 (Pro) des Testers (Issue #1, sehr altes Modell): IR-Fernbedienung funktioniert noch nicht** (Marco 22.10.2026). Für die
-      **Doku-Runde 23.10.2026:** als bekannter Fehler in `docs/known-issues.md` (v0.97-beta); `boards/hy300-pro/README.md` nennt test11.
-      Doku als bekannter Fehler; zur Klärung braucht es von ihm, was der IR-Empfänger bekommt (Skript aus der Gabelung vom 21.10.: Signal kommt
-      nicht / anderer Code / Regel greift nicht). **22.10.2026:** Nachrüstsatz test11 (`arbeit/medien/test11-ir-nachruest/`: PL9 nach dem ARISC-Start zurück, Tastentabelle der originalen HY300-Fernbedienung) gebaut, am G-EU geprüft und für den Tester hochgeladen; seine Rückmeldung steht aus. **23.10.2026: Testabbild `hy300-pro-test12`** (Vorabversion auf GitHub, aus 679c72ae: 0328/0329 und U-Boot 0102 fest eingebaut, der Nachrüstsatz entfällt); Rückfragen an ihn in den Release-Notes (Tasten, Power aus dem Gate, drei Befehle).
 - [ ] 2.135 Klein (arisc-default, Mythos 22.10.2026): unter der Hersteller-ARISC meldet ein Dienst "status brief timed out" nach ~17 s -
       Ursache finden (Abfrage an die Firmware, die das Herstellerbild nicht beantwortet?); Belege `arbeit/medien/arisc-default/laeufe/`.
 - [x] 2.136 (erledigt 26.10.2026: in `main` cac846a1, `-ffile-prefix-map` in `build-libva.sh`) Klein: **libva-Tar nicht reproduzierbar über verschiedene Baupfade** (Release-Bau 22.10.2026: gleicher Commit, Tar 7c0fdc55 in
@@ -757,14 +739,6 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       berührt den Mute-Pfad nicht (0 Treffer). Zu klären: wirkt `HDMI Input Mute Switch` auf den HDMI-Durchgang überhaupt, oder nur
       auf die Mischung der eigenen Töne; Gegenprobe unter v0.97 (G-EU) steht aus. Marco 03.11.: "mute ist uninteressant" - also
       klein, kein Blocker.
-- [ ] 2.151 **cpu_comm: Rückgabeliste über `cc_deref()` (Kernel `0352`) am Gerät messen, dann nach `main`** (16.11.2026). Der Schritt zum
-      nächsten Knoten in `GetReturnbySessionId()` nahm seit `0014a` das rohe 32-Bit-Ref; gefunden beim Abgleich mit cstengers Treiber
-      (K1). Aus dem Code gelesen, nicht gemessen: liegt ein fremder Eintrag vorn (etwa ein RETURN nach den 500 ms Wartezeit), folgt
-      eine falsche Zeile "corrupt list MIPS-VA" oder, mit der eigenen Rückgabe dahinter, ein Lesen über die physische Adresse mit
-      gehaltenem Semaphor. Behoben im Zweig `versuch/cpu-comm-k1` `0dd4bec4`: gebaut, Tor grün, gebootet am HY310 (31.12.2026, ohne Befund; siehe 2.155)
-      (`arbeit/cpu-comm-k1-20261116/BERICHT.md`). Offen: Gerätelauf am HY310 (einen Aufruf in den Timeout laufen lassen, 20 normale
-      hinterher; braucht wohl einen Testhaken nur für den Lauf). Marco 16.11.: "Nicht jetzt". Nebenbefunde im selben Bericht §6:
-      zwei Rückwege ohne `cpu_comm_sem_up()` ("count underflow", "slot index out of range").
 - [ ] 2.152 **cstengers Einwände gegen unseren Code** (sein Audit vom 14.11.2026; in unserer Antwort #4 vom 16.11. zugesagt: "All three
       are on our list"; Befunde in `arbeit/cstenger-antworten-20261115/UEBERNAHME.md` §3 und §9; b), c) und d) sind gebaut, a) und e) nicht):
       a) der Reset-Wächter pulst nach seinen 3 s trotzdem (`0298`, `0305` bis `0308`); heute hält nur die Konfiguration das von einem
@@ -804,6 +778,7 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       `0320`: `osc32k` meldet 32768 Hz, sobald die RTC am Quarz läuft (abgeleitet, erst an einem Verbraucher messen); U-Boot-Fork:
       die Kconfig-Hilfe von `H713_POWERON_LIGHT_FAN` sagt "Bench board only", gesetzt ist die Option in neun defconfigs; Kopf von
       `0078a` deutsch und mit zwei `re/`-Pfaden (veröffentlichter Text, nur auf Marcos Wort).
+      Aus 2.151 (02.01.2027): zwei Rückwege im cpu_comm ohne `cpu_comm_sem_up()` ("count underflow", "slot index out of range", `arbeit/cpu-comm-k1-20261116/BERICHT.md` §6).
 - [ ] 2.155 **Testtag HY310, 31.12.2026: `0352` bis `0357`, `0359`, die WLAN-Korrektur `0011` (PR 31) und die Oberflächenänderungen in einem Abbild.**
       Gemessen: 2200 RPCs über cpu_comm ohne Fehler, eMMC HS400 mit 200 MiB identisch zurückgelesen, 150 von 150 Pings unter Last,
       Installation über den eigenen Aufbau mit Übernahme der Einstellungen, Kodi (H.264/HEVC über VA-API), HDMI mit Kabelwechsel im Betrieb,
@@ -813,10 +788,6 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       die Stoß-Erkennung von `h713-keystone` bei einer echten Lageänderung (nur Host-Test; Stöße selbst sind am Gerät gemessen).
       Offen, klein: startet ein Programm, bevor je eine HDMI-Quelle da war, meldet der Treiber "converter: still on bypass ... the picture is
       green" (nachgestellt); die später gesteckte Quelle hat richtige Farben. **01.01.2027:** der Text sagt das jetzt (`0360`, übersetzt, nicht gelaufen).
-- [ ] 2.156 **Kodi mit dem Fence-Fix im Abbild (`rootfs/kodi/`, Issue #24).** Debians Kodi 21.2 verliert bei der Wiedergabe über VA-API je erneut
-      gezeigtem Bild ein DRM-Syncobj. HY310, 01.01.2027: +34,6/s mit Debians Paket, 0,0/s mit dem Fix (45 s; Pause, Springen, HEVC ebenso).
-      `kodi-bin` wird aus Debians Quellpaket mit einem Patch gebaut (`build-all.sh` Schritt 6e). **Nicht gemessen:** acht Stunden am Stück, L018.
-      Bringt Debian ein neues Kodi, bleibt der Abbild-Bau stehen: `KODI_VER` nachziehen und prüfen, ob der Patch noch nötig ist.
 - [x] 2.157 (erledigt 01.01.2027, HY310, drei Starts) **Gerät ohne HDCP-2.2-Schlüssel: kein HDMI-Treiber, kein `h713-tv`, kein Launcher.** `h713-hdcp-key` endete
       mit Fehler, systemd lässt dann `ExecStartPost` aus, und sonst lädt den Treiber beim Start niemand. Souks' Protokoll vom 23.11. (#11) zeigt genau das
       (`item 'hdcpkeyV22' not found`); `test1` bis `test4` haben den Fehler. Nachgestellt mit leerem Speicher: altes Skript ohne Treiber und ohne `h713-tv`, neues
@@ -829,6 +800,19 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
 
 ## 3 Geparkt — mit Wiedereinstiegsbedingung
 
+- [ ] 2.134 **HY300 (Pro) des Testers (Issue #1, sehr altes Modell): IR-Fernbedienung funktioniert noch nicht** (Marco 22.10.2026). Für die
+      **Doku-Runde 23.10.2026:** als bekannter Fehler in `docs/known-issues.md` (v0.97-beta); `boards/hy300-pro/README.md` nennt test11.
+      Doku als bekannter Fehler; zur Klärung braucht es von ihm, was der IR-Empfänger bekommt (Skript aus der Gabelung vom 21.10.: Signal kommt
+      nicht / anderer Code / Regel greift nicht). **22.10.2026:** Nachrüstsatz test11 (`arbeit/medien/test11-ir-nachruest/`: PL9 nach dem ARISC-Start zurück, Tastentabelle der originalen HY300-Fernbedienung) gebaut, am G-EU geprüft und für den Tester hochgeladen; seine Rückmeldung steht aus. **23.10.2026: Testabbild `hy300-pro-test12`** (Vorabversion auf GitHub, aus 679c72ae: 0328/0329 und U-Boot 0102 fest eingebaut, der Nachrüstsatz entfällt); Rückfragen an ihn in den Release-Notes (Tasten, Power aus dem Gate, drei Befehle).
+      - **02.01.2027 geparkt:** Issue #1 ist geschlossen, vom Besitzer kam seit dem 27.09. nichts mehr. Wieder aufmachen, wenn er oder ein zweites Gerät dieser Art sich meldet.
+- [ ] 1.2a **Z4 zweiter Boot** (~80 s nach Strom-an, Ursache unbekannt, Journal war flüchtig - **06.10.: ist es im
+      Abbild weiter**, `10-h713.conf` `Storage=volatile` schlägt `/var/log/journal`, `doku/155` §3): Journal im
+      Abbild persistent machen (`/var/log/journal`), ggf. pstore/ramoops, 5 weitere Kaltstarte beobachten
+      - 11.10. nachts: der G-EU startete um 04:57 neu, das Journal davor war weg - es war Marco (vor dem Schlafen); ohne ihn
+        wäre die Ursache nicht feststellbar gewesen (`doku/196` §3), ein weiterer Grund für das persistente Journal
+      - **25.10.2026 nachts, im Code (`versuch/kleinkram` 920d1b0f, `arbeit/kleinkram-20261025/`):** `Storage=persistent`, 32 MiB in 4-MiB-Dateien, `MaxLevelStore=info`, `/var/log/journal` im Abbild, Abnahme in `build-rootfs.sh` angepasst. Nicht gemessen: kein Abbild gebaut, am Gerät nichts gesehen; offen die fünf Kaltstarts. pstore/ramoops ist nicht konfiguriert (kein Defconfig-Eintrag, kein Reserved-Memory-Knoten).
+      - **26.10.2026 am G-EU:** das Journal ist dauerhaft (in `main` 8471a26b): nach drei Warmstarts vier Boots in `--list-boots`, der vorige bis "Journal stopped" lesbar, 6 MB. Offen bleibt der eigentliche Punkt (Z4 zweiter Boot: Kaltstarte beobachten); pstore/ramoops ist nicht konfiguriert.
+      - **02.01.2027 geparkt:** das Journal ist seit dem 26.10.2026 dauerhaft, ein zweiter Boot würde jetzt Spuren lassen. Wieder aufmachen, wenn einer auftritt (`journalctl --list-boots`).
 - [ ] 2.59 **Panel-Pixeltakt näher an 60 Hz** (11.10. abends, Marcos Frage nach dem Rest von 0,3 Sprüngen/s): das Panel läuft mit
       59,71 Hz (1360×760 bei 61,71 MHz aus U-Boot, PLL 24 MHz × N / 14, N = 36), eine 60,00-Hz-Quelle verliert damit ein Bild in 200
       (`doku/200` §4); Stock nennt `pclk 62000000` (= 59,98 Hz). Prüfen, ob die Panel-PLL einen anderen Teiler kennt (`h713_mips.c`,
@@ -846,7 +830,6 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
 
 ## 4 Boards und Fremdgeräte
 
-- [ ] 4.1 `hy300-pro` (Issue #1): test10 aus `main` nach dem Release (0168, 0182, 2de0cc8, Gamma, project 0x34)
 - [ ] 4.0 **SICHERHEIT, Pflicht für jedes Gerät (Marco 25.10.2026): die Lüfter-Notabschaltung einzeln prüfen.** Der
       Board-Manager schaltet ab, wenn der Tacho 8 aufeinanderfolgende Sekunden unter 1000 U/min liest (`fg-warn-cnt`,
       `fg-warn-speed`, `orderly_poweroff(true)`, `fan_stall_shutdown=1` ab Werk) - lange nicht mehr gemessen. Test: Lüfter
@@ -942,13 +925,6 @@ was nicht geht und wohin es geht — sie führen keine Arbeit. Gestartet 05.10.2
       Patch `0009`/`0013` anlegen; **nicht in die Spiegel vor einer Messung** - niemand hier hat dieses Panel, und ohne Gerät
       ist die Zeile ungemessen. **Liegt auf dem Fork-Zweig `versuch/losei-x9` (`c70d3bd0067`)**; `pll_n_plus_1` = 42 ist aus
       seinem DCLK über K = 14 abgeleitet (Board B hat K gemessen), nicht gefegt
-- [ ] 4.11 **display.bin-Revision `0x131b10` wird von unserem U-Boot abgelehnt** (Issue #3, 25.10.2026): seine Revision ist
-      1 252 112 B (`49f698af...`, HDCP-Wartestelle gesucht und gefunden, `0x4b13d140`), 16 B kleiner als die des HY300 T08
-      (`0x131b20`). `h713_mips_accept_size()` nimmt außerhalb des Probe-Modus nur Größen, die eine Zeile von
-      `h713_mips_fw_revs[]` nennt - sonst „H713 MIPS: rejected size 0x…, no revision declares it". Als Datenzeile ist sie da
-      (`FIRMWARE_REVISIONS`, „ADT-3 2024-09", `h713-extract` nennt die Revision damit beim Namen); **die Fork-Zeile liegt auf
-      `versuch/losei-x9` (`c70d3bd0067`)**, die vier Firmware-Adressen null (sein Abbild ist nicht hier). Gleiche Bedingung
-      wie 4.10: nicht in den Spiegel vor einer Messung
 - [ ] 4.12 **Der Probe-Hinweis führt bei vendor-only-Boards ins Leere** (Issue #3, 25.10.2026): findet `h713_probe` kein
       `display.bin`, sagt er „Set h713_mips_dev to the partition holding the vendor FAT". Beim X9 (wie HY300 T08 und HY350)
       liegen die Artefakte nur in `vendor:/etc/display/mips/`, einem ext4 **innerhalb** von `super` - dorthin kommt U-Boot
@@ -1369,8 +1345,6 @@ ohne Schreibung. Die eMMC der Box trägt es mit dem nächsten Abbild (1.1a). T5 
 ## 7 Dokumentation und Repo
 
 - [ ] 7.14 Deutsch in Code → Englisch: Kommentare in Modulen/Patches ab `0146` (aus `61`; Nutzer-Sichtbares ist durch)
-- [ ] 7.15 Wissensdatenbank: `doku/` + `analyse/` je Teilsystem destillieren — **läuft** (referenz/, MemPalace, Graphify)
-      - 12.10. nachts: MemPalace und Graphify ausgebaut (8.2) - es bleiben `referenz/` und das Journal
 - [ ] 7.16 Testskripte veröffentlichen — Auswahl, was ohne unseren Tisch läuft (aus `61`)
 - [ ] 7.17 Fotos: Standbilder der projizierten Bilder (ROADMAP „Pictures")
 - [x] 7.19 (erledigt 23.10.2026, Doku-Runde: in der Doku-Runde aufgegangen - README, docs/README, STATUS, ROADMAP, known-issues, boards/README, RELEASES-Entwurf und jede weitere Seite (`arbeit/medien/doku-runde/BERICHT.md`)) **Doku-Runde: die Neuerungen auf beiden Geräten** (geht in Mythos' kompletter Doku-Runde auf, 1.0 (5); Marco 10.10.): seit R2 kamen dazu - HY310: dunkles Gate nach
@@ -1406,7 +1380,6 @@ ohne Schreibung. Die eMMC der Box trägt es mit dem nächsten Abbild (1.1a). T5 
       - **12.10. nachts erweitert:** dazu die Daten der beiden ausgebauten Werkzeuge (8.2) - `~/.config/mempalace/` (2,9 G,
         schlüsseltragend, `referenz/artefakte.md`), `repo-neu/graphify-out/`, die venvs und Binaries in `~/.local/`, die Sicherungen
         `~/.claude/settings.json.vor-ausbau-mempalace-20261012` und `CLAUDE.md.vor-ausbau-mempalace-20261012`. Löschen: **Marco**
-- [ ] 8.7 cognee gestrichen — in der Recherche-Datei vermerken
 
 ## 9 Spät / groß (aus `61` §8 und ROADMAP)
 
@@ -1419,10 +1392,6 @@ ohne Schreibung. Die eMMC der Box trägt es mit dem nächsten Abbild (1.1a). T5 
       vergisst die Stummschaltung; speichern wie die Lautstärke - das Stumm-Zeichen kommt dann von selbst mit (h713-osd fragt
       h713-tv beim Neuverbinden)
 
-- [ ] 9.1 **AV1**: erst klären, ob RE-Stand oder lauffähig; H713 ist der erste Allwinner mit AV1
-      - 12.10. abends (`arbeit/medien/vorarbeit/BERICHT.md`): bei cstenger lauffähig und bitgenau (Zweig `h713-av1-probe`,
-        Kernel `0140`-`0148`, verisilicon-Variante, 30.09.); dazu VP9 (`0143`), MPEG-2, VP8, alles über megis `libva-v4l2_request`.
-        In unserem Abbild nicht gemessen
 - [x] 9.1a **GPU läuft womöglich mit halbem Takt** (cstenger `0152`, 02.10., gemessen über Panfrost-fdinfo): Bit 0 von PLL_GPU
       (`CCU+0x030`) ist ein Ausgangsteiler ÷2, den unser `0001` nicht modelliert; `CCU+0x670` hat einen M-Teiler. Am HY310 12.10.
       gelesen: `0x02001030 = 0x28000b01` (Bit 0 gesetzt). Die Halbierung selbst ist bei uns nicht gemessen: unter Warp-Last
@@ -1431,8 +1400,6 @@ ohne Schreibung. Die eMMC der Box trägt es mit dem nächsten Abbild (1.1a). T5 
       - **13.10. erledigt** (Paket A des Nebenprojekts `arbeit/medien/`, `A-takt/BERICHT.md`): Halbierung gemessen (Verhältnis
         0,500 an allen vier Punkten), mit `0268`-`0270` in `main` 150/200/300/600 MHz exakt, Warp 2,49 ms je Bild bei 600 MHz
         statt 3,97 ms bei 348 echt, 45 min ohne Trip. Am G-EU offen: 2.72
-- [ ] 9.2 Cedrus/GPU Testmatrix Decoder × Auflösung × Ausgabe; der KASAN-Fall steht
-- [ ] 9.3 Hardware-Video-Decode und IOMMU in **diesem** Image nachmessen (aus cstengers Baum übernommen)
 - [ ] 9.4 Verwaltungsoberfläche (WLAN, Presets, Startmodus, Updates ohne SSH) — Zuschnitt offen
 - [ ] 9.3a **B6-Fix `0308`/`0309` (medien, 14.10.2026) am HY300PRO-G-EU nachmessen** (am HY310 bestanden, `doku/211` §4):
       hevc8-/hevc10-Fehlersätze mit Probe nach jedem Clip ohne Hänger, B1-Kurzsatz HEVC, B5-Paare (AV1 ist seit 0310 aus, kein AV1-Teil).
@@ -1539,6 +1506,45 @@ Layout v4 hat keine Platzhalter · bl31 vom 10.09. in der Bootkette · U-Boot-Fi
 per Board (`commdev`/`elog`) · Agenten-Scratch löschen (05.10., 74 Klone) · Wickelschlüssel im
 Installer ablegen (`144` 06:0x) — **entfällt**, op 1 entschlüsselt nicht · Konfiguration der
 HDCP-Teile prüfen (`144` 06:1x) — `check-hdcp-artifacts.sh`.
+
+### Aus den Abschnitten 1-9 hierher verschoben (02.01.2027, Durchsicht mit Marco; Nummern bleiben, Verweise gelten weiter)
+
+- [x] 2.151 (erledigt, geprüft 02.01.2027: `0352` ist seit 01.01.2027 in `main` und lief am HY310. Der Timeout-Fall steht unter 2.155 (nicht gemessen), die zwei Rückwege ohne `cpu_comm_sem_up()` unter 2.154.) **cpu_comm: Rückgabeliste über `cc_deref()` (Kernel `0352`) am Gerät messen, dann nach `main`** (16.11.2026). Der Schritt zum
+      nächsten Knoten in `GetReturnbySessionId()` nahm seit `0014a` das rohe 32-Bit-Ref; gefunden beim Abgleich mit cstengers Treiber
+      (K1). Aus dem Code gelesen, nicht gemessen: liegt ein fremder Eintrag vorn (etwa ein RETURN nach den 500 ms Wartezeit), folgt
+      eine falsche Zeile "corrupt list MIPS-VA" oder, mit der eigenen Rückgabe dahinter, ein Lesen über die physische Adresse mit
+      gehaltenem Semaphor. Behoben im Zweig `versuch/cpu-comm-k1` `0dd4bec4`: gebaut, Tor grün, gebootet am HY310 (31.12.2026, ohne Befund; siehe 2.155)
+      (`arbeit/cpu-comm-k1-20261116/BERICHT.md`). Offen: Gerätelauf am HY310 (einen Aufruf in den Timeout laufen lassen, 20 normale
+      hinterher; braucht wohl einen Testhaken nur für den Lauf). Marco 16.11.: "Nicht jetzt". Nebenbefunde im selben Bericht §6:
+      zwei Rückwege ohne `cpu_comm_sem_up()` ("count underflow", "slot index out of range").
+- [x] 2.156 (erledigt, geprüft 02.01.2027: im Abbild-Bau, am HY310 gemessen (10 Minuten ohne Anstieg), in vier Testabbildern draußen. Acht Stunden am Stück und die L018 bleiben ungemessen.) **Kodi mit dem Fence-Fix im Abbild (`rootfs/kodi/`, Issue #24).** Debians Kodi 21.2 verliert bei der Wiedergabe über VA-API je erneut
+      gezeigtem Bild ein DRM-Syncobj. HY310, 01.01.2027: +34,6/s mit Debians Paket, 0,0/s mit dem Fix (45 s; Pause, Springen, HEVC ebenso).
+      `kodi-bin` wird aus Debians Quellpaket mit einem Patch gebaut (`build-all.sh` Schritt 6e). **Nicht gemessen:** acht Stunden am Stück, L018.
+      Bringt Debian ein neues Kodi, bleibt der Abbild-Bau stehen: `KODI_VER` nachziehen und prüfen, ob der Patch noch nötig ist.
+- [x] 2.45 (erledigt, geprüft 02.01.2027: die Vorplanung ist umgesetzt: der Desktop läuft seit Oktober als Wayland-Client von `h713-warp`, `docs/architecture.md` beschreibt den Aufbau.) **Regel: wer auf Kanal 2 zeichnet, zeichnet verzerrt - Vorplanung Desktop** (`doku/192` §5.3-5.4): ein späterer
+      Compositor setzt die Trapez-Matrix als letzten Durchgang und zeichnet die Einblendung davor; Kanal 2 gehört dann dem Desktop
+      (Alpha je Bildpunkt über der Video-Ebene); Zeichnen und Ausgabeort trennen; DRM-Master heute `h713-tv`, später der
+      Compositor - nichts dauerhaft an `h713-tv` binden; fbcon bleibt unverzerrte Notfallkonsole, die Alltags-Konsole wird ein
+      Terminal im Desktop (ersetzt 2.7a, sobald der Desktop kommt)
+      - 11.10.: vorbereitet - Zeichnen (`libh713osd`) und Ausgabe (`h713-osd` + Kanal in `h713-tv`) sind getrennt, die Matrix eine
+        Bibliothek (`libh713geom`); `docs/architecture.md` "The display stack". Der Desktop selbst steht aus
+- [x] 4.1 (erledigt, geprüft 02.01.2027: überholt durch `hy300-pro-test12` (23.10.2026), Issue #1 ist geschlossen.) `hy300-pro` (Issue #1): test10 aus `main` nach dem Release (0168, 0182, 2de0cc8, Gamma, project 0x34)
+- [x] 4.11 (erledigt, geprüft 02.01.2027: die Zeile "ADT-3 2024-09" ist seit 13.11.2026 im Fork (`65d41a80b8b`, Spiegel `0113`).) **display.bin-Revision `0x131b10` wird von unserem U-Boot abgelehnt** (Issue #3, 25.10.2026): seine Revision ist
+      1 252 112 B (`49f698af...`, HDCP-Wartestelle gesucht und gefunden, `0x4b13d140`), 16 B kleiner als die des HY300 T08
+      (`0x131b20`). `h713_mips_accept_size()` nimmt außerhalb des Probe-Modus nur Größen, die eine Zeile von
+      `h713_mips_fw_revs[]` nennt - sonst „H713 MIPS: rejected size 0x…, no revision declares it". Als Datenzeile ist sie da
+      (`FIRMWARE_REVISIONS`, „ADT-3 2024-09", `h713-extract` nennt die Revision damit beim Namen); **die Fork-Zeile liegt auf
+      `versuch/losei-x9` (`c70d3bd0067`)**, die vier Firmware-Adressen null (sein Abbild ist nicht hier). Gleiche Bedingung
+      wie 4.10: nicht in den Spiegel vor einer Messung
+- [x] 7.15 (erledigt, geprüft 02.01.2027: es bleibt bei `referenz/` und dem Journal (Entscheidung vom 12.10.2026), kein eigenes Vorhaben mehr.) Wissensdatenbank: `doku/` + `analyse/` je Teilsystem destillieren — **läuft** (referenz/, MemPalace, Graphify)
+      - 12.10. nachts: MemPalace und Graphify ausgebaut (8.2) - es bleiben `referenz/` und das Journal
+- [x] 8.7 (erledigt, geprüft 02.01.2027: steht jetzt in `referenz/recherche-wissensdatenbank-20261005.md`.) cognee gestrichen — in der Recherche-Datei vermerken
+- [x] 9.1 (erledigt, geprüft 02.01.2027: geklärt: lauffähig und bitgenau am HY310 (`doku/211` §5), abgeschaltet seit `0310`. Was bleibt, ist 9.3b.) **AV1**: erst klären, ob RE-Stand oder lauffähig; H713 ist der erste Allwinner mit AV1
+      - 12.10. abends (`arbeit/medien/vorarbeit/BERICHT.md`): bei cstenger lauffähig und bitgenau (Zweig `h713-av1-probe`,
+        Kernel `0140`-`0148`, verisilicon-Variante, 30.09.); dazu VP9 (`0143`), MPEG-2, VP8, alles über megis `libva-v4l2_request`.
+        In unserem Abbild nicht gemessen
+- [x] 9.2 (erledigt, geprüft 02.01.2027: die Clip-Matrix lief am HY310 34 von 34 bitgenau (`doku/212`); was offen ist, steht unter 9.3c und 9.3d.) Cedrus/GPU Testmatrix Decoder × Auflösung × Ausgabe; der KASAN-Fall steht
+- [x] 9.3 (erledigt, geprüft 02.01.2027: in unserem Abbild gemessen: `doku/211` §3, §6, §8, `doku/212` §5. HY300PRO-G-EU: 9.3a.) Hardware-Video-Decode und IOMMU in **diesem** Image nachmessen (aus cstengers Baum übernommen)
 
 ### Aus den Abschnitten 1-9 hierher verschoben (10.10.2026; Nummern bleiben, Verweise gelten weiter)
 - [x] 2.56 **720p als bevorzugter Modus auf 720p-Boards** - erledigt 11.10. mittags (Marco: freie Hand; `doku/198`): `h713-tv`
